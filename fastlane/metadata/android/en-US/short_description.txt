@@ -1,1 +1,1 @@
-On-device voice transcription. Your audio never leaves your phone.
+Record, transcribe on your phone and listen along with the text.

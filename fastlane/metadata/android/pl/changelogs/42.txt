@@ -1,1 +1,0 @@
-• Naprawiono błąd nieobsługiwanego języka przy dyktowaniu cyfr na klawiaturze.

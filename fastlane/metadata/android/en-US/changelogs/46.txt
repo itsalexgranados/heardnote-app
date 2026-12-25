@@ -1,2 +1,0 @@
-• Added an option to pause media while recording.
-• Added an option to select the latest dictated text when keyboard transcription finishes.

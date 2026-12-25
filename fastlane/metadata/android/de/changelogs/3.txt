@@ -1,3 +1,0 @@
-• Absturz beim Transkribieren langer Aufnahmen behoben
-• App zum System-Teilen-Menü für Audio- und Videodateien hinzugefügt
-• Teilen des Transkripts und Speichern als .txt-Datei hinzugefügt

@@ -1,15 +1,12 @@
-El audio se transcribe por completo en tu teléfono. No se sube nada — la app solo se conecta para descargar un modelo.
+Heardnote es una grabadora de voz que pasa lo que se dice a texto en tu teléfono. Solo se conecta para descargar el modelo de voz.
 
-Dos formas de usar Scrib
+• Graba y pausa, con el texto apareciendo mientras hablas o al terminar.
+• Toca una frase para escucharla o cambia a las ondas de sonido.
+• Importa audios del teléfono o compártelos desde otras apps para transcribirlos.
+• Busca en tus grabaciones por nombre o por lo que se dijo.
+• Recorta una grabación o quita cualquier parte. El resultado se guarda como copia.
+• Guarda las grabaciones en Documents/Voice Notes o en la carpeta que elijas. Se quedan ahí si desinstalas la app.
 
-• Transcribe tu propio audio. Elige cualquier archivo de audio de tu teléfono y obtén el texto — aquí mismo, totalmente sin conexión.
+La primera vez, Heardnote propone un modelo de voz para tu idioma y tu teléfono. Los modelos se descargan aparte y se pueden cambiar en Ajustes.
 
-• Un motor de transcripción para otras apps. Scrib también funciona en segundo plano. Las apps que lo admiten — como Forkgram — pueden convertir un mensaje de voz en texto con Scrib, en tu dispositivo. En los ajustes de esa app, elige Scrib como transcriptor sin conexión. No se sube nada.
-
-Modelos
-
-Scrib transcribe con modelos de voz abiertos — Whisper, Parakeet, SenseVoice, Canary, Moonshine, GigaAM y más — sobre un pequeño runtime ggml. Descarga uno en la pantalla principal, o elige tu idioma y Scrib obtiene uno adecuado. Los modelos más grandes son más precisos, pero más lentos y grandes; guarda varios y cambia cuando quieras. También puedes añadir cualquier modelo compatible por enlace directo o importar un archivo del dispositivo. Los modelos se descargan aparte y no vienen en la app. Las familias que solo existen en sherpa — Zipformer de streaming, Dolphin, FireRed — van en Scrib Max, en GitHub.
-
-Para desarrolladores
-
-Cualquier app puede usar Scrib como transcriptor sin conexión mediante el contrato abierto Open Transcribe (org.opentranscribe.api) — un pequeño servicio AIDL, sin SDK ni red. El contrato es neutral respecto al proveedor, así que las apps no dependen de Scrib: pueden vincular cualquier transcriptor compatible que el usuario tenga instalado.
+Heardnote es de código abierto (GPL-3.0 o posterior) y está basada en Scrib, de 23rd.

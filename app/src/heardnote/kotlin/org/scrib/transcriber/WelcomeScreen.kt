@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -68,7 +67,7 @@ internal object FirstSteps {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun welcomePending(context: Context): Boolean =
-        BuildConfig.LOCAL_MODELS && !prefs(context).getBoolean(WELCOMED, false)
+        !prefs(context).getBoolean(WELCOMED, false)
 
     fun welcomed(context: Context) = prefs(context).edit().putBoolean(WELCOMED, true).apply()
 

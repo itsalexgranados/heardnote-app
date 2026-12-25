@@ -1,5 +1,7 @@
 package org.scrib.transcriber
 
+import java.nio.ByteOrder
+import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,7 +118,11 @@ class LocalAudioRangeTest {
         assertEquals(1, attempts)
     }
 
-    private fun pcm(samples: Int) = pcmBuffer(FloatArray(samples) { it.toFloat() })
+    private fun pcm(samples: Int): ByteBuffer =
+        ByteBuffer.allocateDirect(samples * 4).order(ByteOrder.nativeOrder()).apply {
+            repeat(samples) { putFloat(it.toFloat()) }
+            rewind()
+        }
 
     @Test
     fun wholeAudioWithRangeShiftsTimestampsToOriginalFileTimeOnce() {
@@ -179,7 +185,7 @@ class LocalAudioRangeTest {
     }
 
     @Test
-    fun textOnlyNativeSegmentSurvivesSelectedRangeFiltering() {
+    fun textOnlyNativeSegmentSpansTheSelectedRange() {
         val range = AudioRange(60_000L, 70_000L)
         val audio = GgmlTranscriptionEngine.RunAudio.whole(pcm(10 * 16_000), 10 * 16_000, range.startMs)
         val result = GgmlTranscriptionEngine.RunResult(
@@ -188,7 +194,7 @@ class LocalAudioRangeTest {
         )
 
         val segment = audio.segmentsOf(result, 0, audio.sampleCount) { it }
-            .filterOverlapping(range).single()
+            .single()
         assertEquals(range.startMs, segment.startMs)
         assertEquals(range.endMs, segment.endMs)
         assertEquals("full moonshine text", segment.text)

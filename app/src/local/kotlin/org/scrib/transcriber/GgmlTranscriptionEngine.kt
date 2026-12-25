@@ -2,13 +2,9 @@ package org.scrib.transcriber
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import android.util.Log
-import org.opentranscribe.api.ErrorType
 import org.opentranscribe.api.ITranscriptionCallback
 import org.opentranscribe.api.StreamRequest
-import org.opentranscribe.api.TranscriberCapabilities
-import org.opentranscribe.api.TranscriptionRequest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -23,61 +19,12 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
     @Volatile
     private var loadedPath: String? = null
 
-    override fun transcribe(
-        audio: ParcelFileDescriptor,
-        request: TranscriptionRequest?,
-        callback: ITranscriptionCallback,
-        cancellation: CancellationToken
-    ) {
-        try {
-            val range = request.rangeOrNull()
-            val segments = transcribeToSegments(
-                audio,
-                request?.languageHint,
-                cancellation,
-                onPartial = { partial ->
-                    try {
-                        callback.onTranscriptionProgress(partial)
-                    } catch (ignore: Exception) {
-                    }
-                },
-                range = range
-            ).filterOverlapping(range)
-            callback.emitSegments(segments)
-            callback.onTranscriptionResult(segments.format(TranscriptFormat.TXT))
-        } catch (e: CancelledException) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.CANCELLED))
-        } catch (e: ModelNotAvailableException) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.MODEL_NOT_AVAILABLE))
-        } catch (e: DecodeException) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.DECODE_FAILED, e.message))
-        } catch (e: Throwable) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.UNEXPECTED, e.message))
-        }
-    }
-
-    override fun openStream(
-        request: StreamRequest?,
-        callback: ITranscriptionCallback,
-        applyWordReplacements: Boolean,
-    ): AudioStream = createStream(request, callback, applyWordReplacements)
-
-    override fun openRecordingStream(
-        request: StreamRequest?,
-        callback: ITranscriptionCallback,
-        applyWordReplacements: Boolean,
-    ): AudioStream = createStream(request, callback, applyWordReplacements) { hint ->
-        // The recorder's stored language can outlive a change of recognition model.
-        hint.takeIf { it in model().info.languages }
-    }
-
-    private fun createStream(
-        request: StreamRequest?,
-        callback: ITranscriptionCallback,
-        applyWordReplacements: Boolean,
-        resolveInitialLanguage: ((String) -> String?)? = null,
-    ): AudioStream =
-        AudioStream(request, callback, resolveInitialLanguage) { samples, sampleCount, language, prompt, cancellation ->
+    override fun openRecordingStream(request: StreamRequest?, callback: ITranscriptionCallback): AudioStream =
+        AudioStream(
+            request, callback,
+            // The recorder's stored language can outlive a change of recognition model.
+            resolveInitialLanguage = { hint -> hint.takeIf { it in model().info.languages } }
+        ) { samples, sampleCount, language, _, cancellation ->
             val abort = TranscribeAbort.create()
             try {
                 cancellation.onCancel { abort.cancel() }
@@ -87,10 +34,7 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
                 TranscribeSession.check(result.incompleteStatus)
                 val text = result.text
                 val spoken = live.detectedLanguage ?: language
-                TranscribedSegment(
-                    if (applyWordReplacements) Dictionary.applyReplacements(appContext, text) else text,
-                    spoken
-                )
+                TranscribedSegment(Dictionary.applyReplacements(appContext, text), spoken)
             } finally {
                 abort.close()
             }
@@ -102,83 +46,28 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
         cancellation: CancellationToken,
         onProgress: (Int) -> Unit,
         onPartial: (String) -> Unit,
-        onMetrics: (TranscriptionMetrics) -> Unit,
-        range: AudioRange?,
-        denoise: Boolean
+        onAudioReady: () -> Unit,
+        range: AudioRange?
     ): List<TranscriptSegment> {
         try {
             if (cancellation.isCancelled) {
                 throw CancelledException()
             }
-            val decodeStartedAt = SystemClock.elapsedRealtime()
             val pcm = AudioDecoder.decodeToPcm16kMono(audio, cancellation, appContext.cacheDir, range)
             try {
-                if (denoise) denoiseDecodedAudio(appContext, pcm, cancellation)
-                val decodeMs = SystemClock.elapsedRealtime() - decodeStartedAt
                 if (cancellation.isCancelled) {
                     throw CancelledException()
                 }
                 if (pcm.sampleCount == 0) {
                     throw DecodeException("No audio decoded")
                 }
-                val audioDurationMs = pcm.sampleCount.toLong() * 1000L / SAMPLE_RATE
-                onMetrics(TranscriptionMetrics(
-                    audioDurationMs = audioDurationMs, decodeMs = decodeMs, recognitionInProgress = false
-                ))
-                var modelLoadMs = 0L
-                var modelPssMb = 0
-                var modelMemoryDeltaMb = 0
-                var recognitionStartedAt: Long? = null
-                fun recognitionMs(): Long =
-                    recognitionStartedAt?.let { SystemClock.elapsedRealtime() - it } ?: 0L
-                fun reportProgress(percent: Int) {
-                    onProgress(percent)
-                    onMetrics(
-                        TranscriptionMetrics(
-                            audioDurationMs = audioDurationMs,
-                            decodeMs = decodeMs,
-                            inferenceMs = recognitionMs(),
-                            modelLoadMs = modelLoadMs,
-                            modelPssMb = modelPssMb,
-                            modelMemoryDeltaMb = modelMemoryDeltaMb,
-                            recognitionInProgress = true
-                        )
-                    )
-                }
-                return try {
-                    transcribePcm(
-                        pcm,
-                        languageHint,
-                        cancellation,
-                        ::reportProgress,
-                        onPartial,
-                        onRecognitionStart = {
-                            recognitionStartedAt = SystemClock.elapsedRealtime()
-                            onMetrics(TranscriptionMetrics(recognitionInProgress = true))
-                        },
-                        onModelLoad = { metrics ->
-                            modelLoadMs = metrics.modelLoadMs
-                            modelPssMb = metrics.modelPssMb
-                            modelMemoryDeltaMb = metrics.modelMemoryDeltaMb
-                            onMetrics(metrics)
-                        },
-                        // The decoded buffer starts at this moment of the original file; RunAudio
-                        // adds it once, where buffer-relative times turn into original ones.
-                        rangeStartMs = range?.startMs?.coerceAtLeast(0L) ?: 0L
-                    )
-                } finally {
-                    onMetrics(
-                        TranscriptionMetrics(
-                            audioDurationMs = audioDurationMs,
-                            decodeMs = decodeMs,
-                            inferenceMs = recognitionMs(),
-                            modelLoadMs = modelLoadMs,
-                            modelPssMb = modelPssMb,
-                            modelMemoryDeltaMb = modelMemoryDeltaMb,
-                            recognitionInProgress = false
-                        )
-                    )
-                }
+                onAudioReady()
+                return transcribePcm(
+                    pcm, languageHint, cancellation, onProgress, onPartial,
+                    // The decoded buffer starts at this moment of the original file; RunAudio
+                    // adds it once, where buffer-relative times turn into original ones.
+                    rangeStartMs = range?.startMs?.coerceAtLeast(0L) ?: 0L
+                )
             } finally {
                 pcm.close()
             }
@@ -196,8 +85,6 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
         cancellation: CancellationToken,
         onProgress: (Int) -> Unit,
         onPartial: (String) -> Unit,
-        onRecognitionStart: () -> Unit,
-        onModelLoad: (TranscriptionMetrics) -> Unit,
         rangeStartMs: Long
     ): List<TranscriptSegment> {
         val abort = TranscribeAbort.create()
@@ -206,26 +93,13 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
             if (cancellation.isCancelled) {
                 throw CancelledException()
             }
-            val activeKey = ModelManager.activeModelKey(appContext) ?: throw ModelNotAvailableException()
-            val alreadyLoaded = loadedPath == activeKey && session != null
-            val beforeLoad = processMemory(appContext)
-            val loadStartedAt = SystemClock.elapsedRealtime()
+            if (ModelManager.activeModelKey(appContext) == null) throw ModelNotAvailableException()
             val live = session()
             val info = model()!!.info
-            val modelLoadMs = if (alreadyLoaded) 0L else SystemClock.elapsedRealtime() - loadStartedAt
             val hinted = languageHint?.takeIf { it.isNotEmpty() && it in info.languages }
-            val afterLoad = processMemory(appContext)
-            onModelLoad(
-                TranscriptionMetrics(
-                    modelLoadMs = modelLoadMs,
-                    modelPssMb = afterLoad.pssMb,
-                    modelMemoryDeltaMb = if (alreadyLoaded) 0 else maxOf(0, afterLoad.pssMb - beforeLoad.pssMb)
-                )
-            )
             val audio = runAudio(pcm, info, rangeStartMs)
             val window = windowSamples(info)
             val retryIncomplete = isMoonshine(info)
-            onRecognitionStart()
             if (window in 1 until audio.sampleCount || retryIncomplete) {
                 return transcribeWindows(
                     live, info, audio, window.takeIf { it > 0 } ?: audio.sampleCount,
@@ -381,33 +255,6 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
         loadedPath = null
     }
 
-    override fun capabilities(): TranscriberCapabilities {
-        val activeFile = ModelManager.activeFileName(appContext)
-        val info = loadedModelInfo()
-        val capabilities = TranscriberCapabilities()
-        capabilities.contractVersion = TranscriptionEngine.CONTRACT_VERSION
-        capabilities.engineId = ENGINE_ID
-        capabilities.engineVersion = appVersion()
-        capabilities.supportedLanguages = info?.languages?.takeIf { it.isNotEmpty() }?.toTypedArray()
-        capabilities.autoDetectLanguage = info?.languageDetect ?: true
-        capabilities.cancellable = true
-        capabilities.modelReady = activeFile != null
-        capabilities.streaming = true
-        return capabilities
-    }
-
-    private fun loadedModelInfo(): TranscribeModelInfo? = try {
-        model?.info
-    } catch (ignore: Throwable) {
-        null
-    }
-
-    private fun appVersion(): String? = try {
-        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-    } catch (ignore: Exception) {
-        null
-    }
-
     @Synchronized
     private fun session(): TranscribeSession {
         session?.let { return it }
@@ -556,7 +403,6 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
     }
 
     internal companion object {
-        const val ENGINE_ID = "transcribe.cpp"
 
         const val SAMPLE_RATE = 16000
 

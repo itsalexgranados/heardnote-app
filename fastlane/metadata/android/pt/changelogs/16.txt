@@ -1,1 +1,0 @@
-• Adicionado interruptor de métricas de desempenho da transcrição ao vivo

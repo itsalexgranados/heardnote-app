@@ -1,1 +1,0 @@
-• Corregido que la transcripción de grabaciones largas se detuviera a los veinte minutos

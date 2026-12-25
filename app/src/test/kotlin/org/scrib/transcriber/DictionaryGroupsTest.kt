@@ -15,7 +15,20 @@ class DictionaryGroupsTest {
         assertEquals(listOf(1, 1, 1), groups.map { it.ruleCount })
         assertEquals(raw, DictionaryGroup.format(groups))
         assertEquals("delta", Dictionary.applyRules("alpha", raw))
-        assertEquals(Dictionary.DEFAULT_RULES, DictionaryGroup.format(DictionaryGroup.parse(Dictionary.DEFAULT_RULES)))
+    }
+
+    @Test
+    fun rulesOnlyMatchWholeWordsWithAccents() {
+        assertEquals("mañana Ana", Dictionary.applyRules("mañana ana", "ana=Ana"))
+        assertEquals("está Esta", Dictionary.applyRules("está est", "est=Esta"))
+        assertEquals("Muñoz, sí", Dictionary.applyRules("muñoz, sí", "muñoz=Muñoz"))
+    }
+
+    @Test
+    fun scribRulesAreDroppedAndOwnOnesStay() {
+        val seeded = "# --- \u043f\u043e\u0447\u0442\u0430 ---\n\u0433\u043c\u0430\u0439\u043b=Gmail\nmac os=macOS\n#\n"
+        assertEquals("", Dictionary.withoutScribRules(seeded))
+        assertEquals("#\nhernote=Heardnote", Dictionary.withoutScribRules(seeded + "hernote=Heardnote\n"))
     }
 
     @Test

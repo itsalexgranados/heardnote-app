@@ -2,7 +2,6 @@ package org.scrib.transcriber
 
 import android.util.Log
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 private const val LOG_TAG = "Transcribe"
 
@@ -16,9 +15,7 @@ class TranscribeModelInfo(
     val contextPrompt: Boolean,
     val longForm: Boolean,
     val maxAudioMs: Long
-) {
-    val isUnbounded: Boolean = maxAudioMs <= 0L
-}
+)
 
 class TranscribeWordData(val startMs: Long, val endMs: Long, val text: String)
 
@@ -48,12 +45,6 @@ class TranscribeAbort internal constructor(internal var ptr: Long) {
         }
     }
 }
-
-fun pcmBuffer(samples: FloatArray): ByteBuffer =
-    ByteBuffer.allocateDirect(samples.size * 4).order(ByteOrder.nativeOrder()).apply {
-        asFloatBuffer().put(samples)
-        position(0)
-    }
 
 class TranscribeVad private constructor(private var ptr: Long) {
 

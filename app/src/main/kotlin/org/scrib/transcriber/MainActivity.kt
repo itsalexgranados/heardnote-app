@@ -1,6 +1,5 @@
 package org.scrib.transcriber
 
-import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -27,7 +26,6 @@ class MainActivity : ComponentActivity() {
 
     private val sharedVm: ScribViewModel by viewModels()
 
-    private var pendingMicrophone = false
     private var pendingExternalFile by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,20 +71,9 @@ class MainActivity : ComponentActivity() {
                         onAddUrl = vm::addCustom,
                         onImport = vm::importModel,
                         onImportExternal = vm::importExternalModel,
-                        onSelfTest = vm::selfTest,
-                        onBenchmarkFile = vm::benchmarkFile,
-                        onCancelBenchmark = vm::cancelBenchmark,
                         onPickLanguage = vm::setupForLanguage,
                         onSkipSilence = vm::setSkipSilence,
-                        onLiveStats = vm::setLiveStats,
                         onTranscribeAfterStop = vm::setTranscribeAfterStop,
-                        onPauseMediaOnRecording = vm::setPauseMediaOnRecording,
-                        onKeyboardStats = vm::setKeyboardStats,
-                        onConfigureKeyboardLayouts = vm::setKeyboardLayouts,
-                        onImportSherpa = vm::importSherpa,
-                        sherpaPlugin = SherpaPlugins.plugin,
-                        endpointPlugin = EndpointPlugins.plugin,
-                        onEndpointChanged = vm::refresh,
                         recording = recording,
                         onStartRecording = vm::startRecording,
                         onStopRecording = vm::stopRecording,
@@ -109,7 +96,6 @@ class MainActivity : ComponentActivity() {
                         onSaveHistoryFile = vm::saveHistoryEntryToFile,
                         onSaveReviewedCopy = vm::saveReviewedCopy,
                         onTogglePinned = vm::togglePinned,
-                        benchmarkRuns = state.benchmarkRuns,
                         onAbout = { showAbout = true }
                     )
                 }
@@ -117,8 +103,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // The app is often already running when the voice keyboard sends the user here, and then the
-    // intent arrives without a fresh creation.
+    // The app is often already running when a file is shared with it, and then the intent arrives
+    // without a fresh creation.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -138,7 +124,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         maybeTranscribeShared(intent)
-        takeMicrophoneRequest(intent)
         takeOpenTabRequest(intent)
     }
 
@@ -149,27 +134,9 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    // Asked for here rather than where the intent arrives: a request made while the activity is
-    // still coming to the front is dropped without ever showing the dialog.
     override fun onResume() {
         super.onResume()
         RecordingLibrary.refresh(this)
-        if (!pendingMicrophone) {
-            return
-        }
-        pendingMicrophone = false
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 0)
-        }
-    }
-
-    // Remote recording keeps its existing record-then-upload flow. Local live recording
-    // belongs to a microphone foreground service and outlives this activity.
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations) {
-            sharedVm.stopFileRecording()
-        }
     }
 
     private fun maybeTranscribeShared(intent: Intent?) {
@@ -199,17 +166,6 @@ class MainActivity : ComponentActivity() {
         sharedVm.transcribeFiles(uris.map { it to queryDisplayName(this, it) })
     }
 
-    // An input method has no activity of its own to ask from, so the voice keyboard sends the user
-    // here for the one permission it cannot do without. The extra is consumed on arrival, or a
-    // rotation would ask again.
-    private fun takeMicrophoneRequest(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_REQUEST_MICROPHONE, false) != true) {
-            return
-        }
-        intent.removeExtra(EXTRA_REQUEST_MICROPHONE)
-        pendingMicrophone = true
-    }
-
     private fun takeOpenTabRequest(intent: Intent?) {
         val name = intent?.getStringExtra(EXTRA_OPEN_TAB) ?: return
         intent.removeExtra(EXTRA_OPEN_TAB)
@@ -218,7 +174,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val STATE_EXTERNAL_FILE = "scrib.externalFile"
-        const val EXTRA_REQUEST_MICROPHONE = "org.scrib.transcriber.REQUEST_MICROPHONE"
         const val EXTRA_OPEN_TAB = "org.scrib.transcriber.OPEN_TAB"
     }
 }

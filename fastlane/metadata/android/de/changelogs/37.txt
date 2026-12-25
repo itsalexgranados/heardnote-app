@@ -1,2 +1,0 @@
-Optionale Material-You-Farben ab Android 12 hinzugefügt.
-Hintergrundaufnahme und Live-Transkription mit lokalen Modellen hinzugefügt.

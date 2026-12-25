@@ -1,1 +1,0 @@
-• About screen now shows the real app version

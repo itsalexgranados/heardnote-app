@@ -23,9 +23,6 @@ class MicrophoneStream(
     private var recorder: AudioRecord? = null
 
     @Volatile
-    private var focus: RecordingAudioFocus? = null
-
-    @Volatile
     private var stopped = false
 
     private val pause = Object()
@@ -52,7 +49,6 @@ class MicrophoneStream(
             record.release()
             return false
         }
-        focus = RecordingAudioFocus.acquire(context)
         try {
             record.startRecording()
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
@@ -62,7 +58,6 @@ class MicrophoneStream(
         } catch (e: Throwable) {
             recorder = null
             runCatching { record.release() }
-            releaseFocus()
             return false
         }
     }
@@ -79,7 +74,6 @@ class MicrophoneStream(
             recorder?.stop()
         } catch (ignore: Exception) {
         } finally {
-            releaseFocus()
         }
     }
 
@@ -91,20 +85,13 @@ class MicrophoneStream(
 
     private fun rest(record: AudioRecord) {
         record.stop()
-        releaseFocus()
         onLevel(0f)
         synchronized(pause) {
             while (paused && !stopped) pause.wait()
         }
         if (stopped) return
-        focus = RecordingAudioFocus.acquire(context)
         record.startRecording()
         check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-    }
-
-    private fun releaseFocus() {
-        focus?.close()
-        focus = null
     }
 
     private fun run(record: AudioRecord) {
@@ -141,7 +128,6 @@ class MicrophoneStream(
             try {
                 record.release()
             } finally {
-                releaseFocus()
                 onClosed()
             }
         }

@@ -1,1 +1,0 @@
-• Correction des erreurs de langue non prise en charge lors de la dictée de chiffres au clavier.

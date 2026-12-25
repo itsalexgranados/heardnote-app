@@ -2,13 +2,9 @@ package org.scrib.transcriber
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import org.json.JSONArray
-import org.opentranscribe.api.ErrorType
 import org.opentranscribe.api.ITranscriptionCallback
 import org.opentranscribe.api.StreamRequest
-import org.opentranscribe.api.TranscriberCapabilities
-import org.opentranscribe.api.TranscriptionRequest
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToLong
@@ -29,47 +25,14 @@ internal class TinyAsrTranscriptionEngine(private val app: Context) : Transcript
     private val lock = Any()
     private var model = 0L
 
-    override fun transcribe(
-        audio: ParcelFileDescriptor,
-        request: TranscriptionRequest?,
-        callback: ITranscriptionCallback,
-        cancellation: CancellationToken
-    ) {
-        try {
-            val range = request.rangeOrNull()
-            val segments = transcribeToSegments(
-                audio, request?.languageHint, cancellation,
-                onPartial = { runCatching { callback.onTranscriptionProgress(it) } },
-                range = range
-            ).filterOverlapping(range)
-            callback.emitSegments(segments)
-            callback.onTranscriptionResult(segments.format(TranscriptFormat.TXT))
-        } catch (e: CancelledException) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.CANCELLED))
-        } catch (e: ModelNotAvailableException) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.MODEL_NOT_AVAILABLE, e.message))
-        } catch (e: DecodeException) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.DECODE_FAILED, e.message))
-        } catch (e: Exception) {
-            callback.onTranscriptionError(transcriptionError(ErrorType.UNEXPECTED, e.message))
-        }
-    }
-
-    override fun openStream(
-        request: StreamRequest?,
-        callback: ITranscriptionCallback,
-        applyWordReplacements: Boolean,
-    ): AudioStream =
+    override fun openRecordingStream(request: StreamRequest?, callback: ITranscriptionCallback): AudioStream =
         AudioStream(request, callback) { samples, count, language, _, cancellation ->
             val (segments, detected) = synchronized(lock) {
                 val handle = requireModel(cancellation)
                 recognize(handle, samples, count, language, cancellation, 0L, {})
             }
             val text = segments.joinToString(" ") { it.text }
-            TranscribedSegment(
-                if (applyWordReplacements) Dictionary.applyReplacements(app, text) else text,
-                detected
-            )
+            TranscribedSegment(Dictionary.applyReplacements(app, text), detected)
         }
 
     override fun transcribeToSegments(
@@ -78,74 +41,50 @@ internal class TinyAsrTranscriptionEngine(private val app: Context) : Transcript
         cancellation: CancellationToken,
         onProgress: (Int) -> Unit,
         onPartial: (String) -> Unit,
-        onMetrics: (TranscriptionMetrics) -> Unit,
-        range: AudioRange?,
-        denoise: Boolean
+        onAudioReady: () -> Unit,
+        range: AudioRange?
     ): List<TranscriptSegment> {
         try {
             checkCancellation(cancellation)
-            val decodeStarted = SystemClock.elapsedRealtime()
             AudioDecoder.decodeToPcm16kMono(audio, cancellation, app.cacheDir, range).use { pcm ->
                 if (pcm.sampleCount == 0) throw DecodeException("No audio decoded")
-                val duration = pcm.sampleCount.toLong() * 1000 / RATE
-                if (denoise) denoiseDecodedAudio(app, pcm, cancellation)
-                val decodeMs = SystemClock.elapsedRealtime() - decodeStarted
                 val offset = range?.startMs?.coerceAtLeast(0L) ?: 0L
                 val raw = mutableListOf<TranscriptSegment>()
                 val partial = StringBuilder()
                 var nextPercent = 0
-                onMetrics(TranscriptionMetrics(audioDurationMs = duration, decodeMs = decodeMs, recognitionInProgress = false))
+                onAudioReady()
                 synchronized(lock) {
                     checkCancellation(cancellation)
-                    val cold = model == 0L
-                    val beforeLoad = if (cold) processMemory(app).pssMb else 0
-                    val startedLoad = SystemClock.elapsedRealtime()
                     val handle = requireModel(cancellation)
-                    val loadMs = if (cold) SystemClock.elapsedRealtime() - startedLoad else 0
-                    val modelPss = processMemory(app).pssMb
-                    val begin = SystemClock.elapsedRealtime()
-                    fun metrics(running: Boolean) = TranscriptionMetrics(
-                        audioDurationMs = duration, decodeMs = decodeMs,
-                        inferenceMs = SystemClock.elapsedRealtime() - begin,
-                        modelLoadMs = loadMs, modelPssMb = modelPss,
-                        modelMemoryDeltaMb = if (cold) (modelPss - beforeLoad).coerceAtLeast(0) else 0,
-                        recognitionInProgress = running
-                    )
-                    onMetrics(metrics(true))
-                    try {
-                        var start = 0
-                        while (start < pcm.sampleCount) {
-                            checkCancellation(cancellation)
-                            val end = endOfWindow(pcm.samples, start, pcm.sampleCount)
-                            val window = pcm.samples.duplicate()
-                            window.position(start * Float.SIZE_BYTES)
-                            window.limit(end * Float.SIZE_BYTES)
-                            val slice = window.slice()
-                            val baseMs = offset + start.toLong() * 1000 / RATE
-                            val windowSamples = end - start
-                            val (segments, _) = recognize(handle, slice, windowSamples, languageHint, cancellation, baseMs,
-                                onProgress = { progress ->
-                                    val percent = ((start + windowSamples * progress).toDouble() * 100 / pcm.sampleCount)
-                                        .toInt().coerceIn(0, 99)
-                                    if (percent >= nextPercent) {
-                                        onProgress(percent)
-                                        onMetrics(metrics(true))
-                                        nextPercent = percent + 1
-                                    }
-                                },
-                                onSegment = { segment ->
-                                    if (partial.isNotEmpty()) partial.append(' ')
-                                    partial.append(segment.text)
-                                    onPartial(partial.toString())
+                    var start = 0
+                    while (start < pcm.sampleCount) {
+                        checkCancellation(cancellation)
+                        val end = endOfWindow(pcm.samples, start, pcm.sampleCount)
+                        val window = pcm.samples.duplicate()
+                        window.position(start * Float.SIZE_BYTES)
+                        window.limit(end * Float.SIZE_BYTES)
+                        val slice = window.slice()
+                        val baseMs = offset + start.toLong() * 1000 / RATE
+                        val windowSamples = end - start
+                        val (segments, _) = recognize(handle, slice, windowSamples, languageHint, cancellation, baseMs,
+                            onProgress = { progress ->
+                                val percent = ((start + windowSamples * progress).toDouble() * 100 / pcm.sampleCount)
+                                    .toInt().coerceIn(0, 99)
+                                if (percent >= nextPercent) {
+                                    onProgress(percent)
+                                    nextPercent = percent + 1
                                 }
-                            )
-                            raw += segments
-                            start = end
-                        }
-                        onProgress(100)
-                    } finally {
-                        onMetrics(metrics(false))
+                            },
+                            onSegment = { segment ->
+                                if (partial.isNotEmpty()) partial.append(' ')
+                                partial.append(segment.text)
+                                onPartial(partial.toString())
+                            }
+                        )
+                        raw += segments
+                        start = end
                     }
+                    onProgress(100)
                 }
                 return finishSegments(raw) { Dictionary.applyReplacements(app, it) }
             }
@@ -220,16 +159,6 @@ internal class TinyAsrTranscriptionEngine(private val app: Context) : Transcript
         }
     }
 
-    fun verifySample(): String {
-        val samples = app.assets.open("jfk.wav").use { WavDecoder.decode(it) }
-        val cancellation = CancellationToken()
-        return synchronized(lock) {
-            val handle = requireModel(cancellation)
-            val (segments, _) = recognize(handle, pcmBuffer(samples), samples.size, "en", cancellation, 0L, {})
-            segments.joinToString(" ") { it.text }
-        }
-    }
-
     private fun requireModel(cancellation: CancellationToken): Long {
         checkCancellation(cancellation)
         if (model != 0L) return model
@@ -260,17 +189,6 @@ internal class TinyAsrTranscriptionEngine(private val app: Context) : Transcript
             TinyAsrNative.free(model)
             model = 0L
         }
-    }
-
-    override fun capabilities() = TranscriberCapabilities().apply {
-        contractVersion = TranscriptionEngine.CONTRACT_VERSION
-        engineId = "tinyasr"
-        engineVersion = "3"
-        supportedLanguages = TinyAsrAssets.languages.toTypedArray()
-        autoDetectLanguage = true
-        cancellable = true
-        modelReady = TinyAsrAssets.ready(app)
-        streaming = true
     }
 
     private fun checkCancellation(token: CancellationToken) {

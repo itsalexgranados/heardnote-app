@@ -1,1 +1,0 @@
-• Durante la registrazione e la trascrizione, la lingua salvata viene ignorata se il modello GGML selezionato non la supporta.

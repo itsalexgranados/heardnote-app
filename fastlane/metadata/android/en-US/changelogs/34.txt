@@ -1,1 +1,0 @@
-Added downloadable tinyasr model for offline English, Russian, and Ukrainian transcription in supported builds.

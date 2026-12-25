@@ -6,16 +6,9 @@ apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 // the remaining architectures into the single universal APK it attaches to a GitHub release.
 def abis = (findProperty('abis') ?: 'arm64-v8a').toString().split(',').toList()
 
-def max = project.hasProperty('withSherpa')
-def remote = project.hasProperty('withRemote')
-if (max && remote) {
-    throw new GradleException('withSherpa and withRemote are two different apps, not one. Pick one.')
-}
-def local = !remote
-def tinyAsr = local && project.hasProperty('withTinyAsr')
-def communityModels = local && project.hasProperty('withCommunityModels')
-def suffix = max ? '.max' : remote ? '.remote' : ''
-def appName = 'Heardnote' + (max ? ' Max' : remote ? ' Remote' : '')
+def tinyAsr = project.hasProperty('withTinyAsr')
+def communityModels = project.hasProperty('withCommunityModels')
+def appName = 'Heardnote'
 def launcher = 'ic_heardnote'
 def launcherRound = launcher
 
@@ -26,8 +19,10 @@ android {
     ndkVersion((findProperty('ndk') ?: '27.2.12479018').toString())
 
     defaultConfig {
+        // The app speaks these two; without this the libraries would add dozens more.
+        resourceConfigurations += ['en', 'es']
         // The namespace stays Scrib's so its changes keep merging cleanly.
-        applicationId "com.alexgranados.heardnote${suffix}"
+        applicationId "com.alexgranados.heardnote"
         minSdk 26
         targetSdk 35
         versionCode 1
@@ -35,44 +30,30 @@ android {
 
         resValue 'string', 'app_name', appName
 
-        // LocalModelsPlugin is an interface in main whose implementation only exists in the
-        // source set that also carries libtranscribe.so, so the UI asks the flag rather than the
-        // plugin whether there are models to show.
-        buildConfigField 'boolean', 'LOCAL_MODELS', local.toString()
         buildConfigField 'boolean', 'TINY_ASR', tinyAsr.toString()
         buildConfigField 'boolean', 'COMMUNITY_MODELS', communityModels.toString()
-        // Remote is the one build where every recording goes to a server, which the About screen
-        // and the first-run card have to say out loud rather than imply.
-        buildConfigField 'boolean', 'ENDPOINTS_ONLY', remote.toString()
 
         manifestPlaceholders.launcherIcon = "@mipmap/${launcher}"
         manifestPlaceholders.launcherRoundIcon = "@mipmap/${launcherRound}"
 
-        // Remote has no native code of its own, so there is nothing for an abi filter to select
-        // and nothing for a split to divide up.
-        if (local) {
-            ndk {
-                abiFilters.addAll(abis)
-            }
-            externalNativeBuild {
-                cmake {
-                    cppFlags '-O3'
-                    cFlags '-O3'
-                    arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
-                              "-DCMAKE_PROJECT_transcribe_INCLUDE=${file('src/main/jni/transcribe/bridge.cmake').absolutePath}",
-                              "-DCMAKE_PROJECT_ggml_INCLUDE=${file('src/main/jni/transcribe/ggml-hooks.cmake').absolutePath}",
-                              '-DTRANSCRIBE_BUILD_SHARED=ON',
-                              '-DTRANSCRIBE_BUILD_TESTS=OFF',
-                              '-DTRANSCRIBE_BUILD_EXAMPLES=OFF',
-                              '-DTRANSCRIBE_BUILD_TOOLS=OFF',
-                              '-DTRANSCRIBE_INSTALL=OFF',
-                              '-DTRANSCRIBE_USE_OPENMP=OFF',
-                              '-DTRANSCRIBE_USE_SYSTEM_BLAS=OFF',
-                              '-DSCRIB_TINY_ASR=' + (tinyAsr ? 'ON' : 'OFF'),
-                              // The vendored Opus decoder is a Scrib Max feature; the lean
-                              // F-Droid build does not compile or ship it.
-                              '-DSCRIB_MAX=' + (max ? 'ON' : 'OFF')
-                }
+        ndk {
+            abiFilters.addAll(abis)
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags '-O3'
+                cFlags '-O3'
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                          "-DCMAKE_PROJECT_transcribe_INCLUDE=${file('src/main/jni/transcribe/bridge.cmake').absolutePath}",
+                          "-DCMAKE_PROJECT_ggml_INCLUDE=${file('src/main/jni/transcribe/ggml-hooks.cmake').absolutePath}",
+                          '-DTRANSCRIBE_BUILD_SHARED=ON',
+                          '-DTRANSCRIBE_BUILD_TESTS=OFF',
+                          '-DTRANSCRIBE_BUILD_EXAMPLES=OFF',
+                          '-DTRANSCRIBE_BUILD_TOOLS=OFF',
+                          '-DTRANSCRIBE_INSTALL=OFF',
+                          '-DTRANSCRIBE_USE_OPENMP=OFF',
+                          '-DTRANSCRIBE_USE_SYSTEM_BLAS=OFF',
+                          '-DSCRIB_TINY_ASR=' + (tinyAsr ? 'ON' : 'OFF')
             }
         }
     }
@@ -83,11 +64,9 @@ android {
         buildConfig true
     }
 
-    if (local) {
-        externalNativeBuild {
-            cmake {
-                path file('../transcribe.cpp/CMakeLists.txt')
-            }
+    externalNativeBuild {
+        cmake {
+            path file('../transcribe.cpp/CMakeLists.txt')
         }
     }
 
@@ -146,33 +125,15 @@ android {
             // Everything this fork adds, apart from Scrib's own sources.
             kotlin.srcDirs += 'src/heardnote/kotlin'
             res.srcDirs += 'src/heardnote/res'
-            if (local) {
-                // whisper.cpp, its JNI wrapper and the wav the self test runs on.
-                kotlin.srcDirs += 'src/local/kotlin'
-                assets.srcDirs += 'src/local/assets'
-            }
-            if (max || remote) {
-                // The remote endpoints: OpenAI-compatible servers and Cloudflare Workers AI.
-                kotlin.srcDirs += 'src/endpoint/kotlin'
-                res.srcDirs += 'src/endpoint/res'
-            }
-            if (max) {
-                kotlin.srcDirs += 'src/sherpa/kotlin'
-                res.srcDirs += 'src/sherpa/res'
-                assets.srcDirs += 'src/sherpa/assets'
-            }
+            // whisper.cpp and its JNI wrapper.
+            kotlin.srcDirs += 'src/local/kotlin'
         }
         debug {
             kotlin.srcDirs += 'src/debug/kotlin'
         }
         test {
             kotlin.srcDirs += 'src/heardnote/test/kotlin'
-            if (local) {
-                kotlin.srcDirs += 'src/local/test/kotlin'
-            }
-            if (max || remote) {
-                kotlin.srcDirs += 'src/endpoint/test/kotlin'
-            }
+            kotlin.srcDirs += 'src/local/test/kotlin'
         }
     }
 }
@@ -187,10 +148,4 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
     testImplementation 'junit:junit:4.13.2'
-    if (max) {
-        if (!file('libs/sherpa-onnx.aar').exists()) {
-            throw new GradleException("Missing app/libs/sherpa-onnx.aar — run scripts/download-sherpa-onnx.sh first")
-        }
-        implementation fileTree(dir: 'libs', include: ['*.aar'])
-    }
 }

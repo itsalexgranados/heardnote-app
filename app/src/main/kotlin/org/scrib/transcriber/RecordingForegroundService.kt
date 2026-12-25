@@ -75,11 +75,8 @@ class RecordingForegroundService : Service() {
                 startForeground(ID, notification(null))
             }
             inForeground = true
-            // Re-check after the activity hands us the start. Never stream to a remote endpoint.
-            check(localRecording(this))
             // While the model is busy with a file there is no text during the take, only audio.
             reserved = TranscriptionRun.reserveLiveRecording()
-            check(reserved || !BenchmarkBatchGate.isActive)
             val current = Take(
                 getString(R.string.record_name, SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.ROOT).format(Date())),
                 ModelManager.activeDisplayName(this)
@@ -248,7 +245,7 @@ class RecordingForegroundService : Service() {
                     // Only the text is lost: the take goes on until the user stops it.
                     current.transcribed = true
                     current.outcome = current.text to when (error?.type) {
-                        ErrorType.MODEL_NOT_AVAILABLE -> getString(R.string.ime_needs_model)
+                        ErrorType.MODEL_NOT_AVAILABLE -> getString(R.string.needs_model)
                         else -> error?.message?.ifBlank { null } ?: getString(R.string.transcribe_failed)
                     }
                     settleWhenReady(current)
@@ -261,7 +258,6 @@ class RecordingForegroundService : Service() {
         current.capture?.stop()
         take = null
         main.removeCallbacksAndMessages(null)
-        val elapsed = mutableState.value?.elapsedMs ?: 0L
         mutableState.value = null
         TranscriptionRun.publishLiveRecording(
             this,
@@ -272,8 +268,7 @@ class RecordingForegroundService : Service() {
                 error = error,
                 modelName = current.model,
                 segments = current.segments.toList(),
-                historyId = current.entry?.id,
-                metrics = TranscriptionMetrics(audioDurationMs = elapsed)
+                historyId = current.entry?.id
             ),
             keep = text.isNotBlank()
         )
@@ -388,9 +383,6 @@ class RecordingForegroundService : Service() {
         private val mutableState = MutableStateFlow<RecordingUi?>(null)
         val state: StateFlow<RecordingUi?> = mutableState
         private var instance: RecordingForegroundService? = null
-
-        fun localRecording(context: Context): Boolean =
-            BuildConfig.LOCAL_MODELS && EndpointPlugins.plugin?.isActive(context) != true
 
         fun start(context: Context) {
             try {

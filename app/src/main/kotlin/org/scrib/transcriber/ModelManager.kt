@@ -15,18 +15,9 @@ object ModelManager {
     private const val KEY_EXTERNAL_NAME = "externalModelName"
     private const val KEY_EXTERNAL_SIZE = "externalModelSize"
     private const val KEY_SKIP_SILENCE = "skipSilence"
-    private const val KEY_LIVE_STATS = "liveStats"
     private const val KEY_TRANSCRIBE_AFTER_STOP = "transcribeAfterStop"
-    private const val KEY_PAUSE_MEDIA_ON_RECORDING = "pauseMediaOnRecording"
     private const val KEY_LANGUAGE = "language"
     private const val KEY_PINNED = "pinnedModels"
-    private const val KEY_KEYBOARD_STATS = "keyboardStats"
-    private const val KEY_KEYBOARD_KEEP_OPEN = "keyboardKeepOpen"
-    private const val KEY_KEYBOARD_SELECT_FINAL = "keyboardSelectFinal"
-    private const val KEY_KEYBOARD_AUTO_LISTEN = "keyboardAutoListen"
-    private const val KEY_KB_SESSIONS = "kbSessions"
-    private const val KEY_KB_WORDS = "kbWords"
-    private const val KEY_KB_TIME_MS = "kbTimeMs"
     private const val LEGACY_MODEL = "ggml-tiny-q5_1.bin"
 
     const val EXTERNAL_PREFIX = "external:"
@@ -67,8 +58,6 @@ object ModelManager {
         else -> valid(fileFor(context, fileName))
     }
 
-    fun isInstalled(context: Context, model: WhisperModel): Boolean = isInstalledName(context, model.fileName)
-
     // The VAD model sits in the same directory but transcribes nothing, so it is kept out of every
     // list: left in, it would be offered as a model to switch to and, on a fresh install, would be
     // picked as the active one.
@@ -87,12 +76,6 @@ object ModelManager {
         installedFileNames(context).filter { ModelCatalog.byFileName(it) == null }
 
     fun activeFileName(context: Context): String? {
-        if (EndpointPlugins.plugin?.isActive(context) == true) {
-            return null
-        }
-        SherpaPlugins.plugin?.selectedId(context)?.let {
-            return it
-        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stored = prefs.getString(KEY_ACTIVE, null)
         if (stored != null) {
@@ -110,50 +93,19 @@ object ModelManager {
 
     fun activeModelFile(context: Context): File? {
         val name = activeFileName(context) ?: return null
-        if (SherpaPlugins.plugin?.selectedId(context) != null || name.startsWith(EXTERNAL_PREFIX)) {
+        if (name.startsWith(EXTERNAL_PREFIX)) {
             return null
         }
         return fileFor(context, name)
     }
 
     fun activeDisplayName(context: Context): String? {
-        EndpointPlugins.plugin?.takeIf { it.isActive(context) }?.let {
-            return it.displayName(context)
-        }
-        SherpaPlugins.plugin?.displayName(context)?.let {
-            return it
-        }
         val name = activeFileName(context) ?: return null
         if (name.startsWith(EXTERNAL_PREFIX)) {
             return name.removePrefix(EXTERNAL_PREFIX)
         }
         return ModelCatalog.byFileName(name)?.displayName
             ?: name.removePrefix("ggml-").removeSuffix(".bin").removeSuffix(".gguf")
-    }
-
-    data class ModelChoice(val key: String, val name: String, val current: Boolean)
-
-    // What a keyboard can switch between without opening the app: every model already on the
-    // phone, in the order the app lists them. Nothing is downloaded here — a model that is not
-    // installed is not a choice.
-    fun switchableModels(context: Context): List<ModelChoice> {
-        val active = activeFileName(context)
-        val choices = mutableListOf<ModelChoice>()
-        if (BuildConfig.LOCAL_MODELS) {
-            externalModel(context)?.let { (name, _) ->
-                val key = EXTERNAL_PREFIX + name
-                choices.add(ModelChoice(key, name, key == active))
-            }
-            installedFileNames(context).forEach { fileName ->
-                val name = ModelCatalog.byFileName(fileName)?.displayName
-                    ?: fileName.removePrefix("ggml-").removeSuffix(".bin").removeSuffix(".gguf")
-                choices.add(ModelChoice(fileName, name, fileName == active))
-            }
-        }
-        SherpaPlugins.plugin?.modelRows(context, active)?.forEach { row ->
-            choices.add(ModelChoice(row.id, row.name, row.state == RowState.Active))
-        }
-        return choices
     }
 
     class ActiveModel internal constructor(val key: String, val path: String)
@@ -212,21 +164,12 @@ object ModelManager {
     }
 
     fun activeModelKey(context: Context): String? {
-        if (EndpointPlugins.plugin?.isActive(context) == true) {
-            return null
-        }
-        SherpaPlugins.plugin?.selectedId(context)?.let {
-            return it
-        }
         val name = activeFileName(context) ?: return null
         return if (name.startsWith(EXTERNAL_PREFIX)) name else fileFor(context, name).absolutePath
     }
 
     fun openActiveModel(context: Context): ActiveModel? {
         val name = activeFileName(context) ?: return null
-        if (SherpaPlugins.plugin?.selectedId(context) != null) {
-            return null
-        }
         if (name.startsWith(EXTERNAL_PREFIX)) {
             val external = externalModel(context) ?: return null
             val file = File(external.second)
@@ -239,9 +182,6 @@ object ModelManager {
         return ActiveModel(path, path)
     }
 
-    internal fun storedActiveName(context: Context): String? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ACTIVE, null)
-
     internal fun clearActiveSelection(context: Context, fileName: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(KEY_ACTIVE, null) == fileName) {
@@ -249,46 +189,22 @@ object ModelManager {
         }
     }
 
-    internal fun clearStoredActiveSelection(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ACTIVE).apply()
-    }
-
     fun hasActiveModel(context: Context): Boolean {
-        val plugin = SherpaPlugins.plugin
-        if (plugin?.selectedId(context) != null) {
-            return plugin.hasActiveModel(context)
-        }
-        if (EndpointPlugins.plugin?.isActive(context) == true) {
-            return true
-        }
         if (activeFileName(context)?.startsWith(EXTERNAL_PREFIX) == true) {
             return true
         }
         return activeModelFile(context) != null
     }
 
-    fun isAvailable(context: Context): Boolean = hasActiveModel(context)
-
     fun setActive(context: Context, fileName: String) {
-        EndpointPlugins.plugin?.let { if (it.isActive(context)) it.setActive(context, false) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_ACTIVE, fileName).apply()
-        if (skipSilence(context) && !TinyAsrAssets.isSelectedName(fileName)) {
-            val installed = if (SherpaPlugins.plugin?.selectedId(context) != null) {
-                isSherpaVadInstalled(context)
-            } else {
-                isVadInstalled(context)
-            }
-            if (!installed) {
-                setSkipSilence(context, false)
-            }
+        if (skipSilence(context) && !TinyAsrAssets.isSelectedName(fileName) && !isVadInstalled(context)) {
+            setSkipSilence(context, false)
         }
     }
 
     fun delete(context: Context, fileName: String) {
-        if (SherpaPlugins.plugin?.deleteModel(context, fileName) == true) {
-            return
-        }
         if (fileName.startsWith(EXTERNAL_PREFIX)) {
             clearExternalModel(context)
             return
@@ -325,9 +241,6 @@ object ModelManager {
     fun isVadInstalled(context: Context): Boolean =
         valid(fileFor(context, ModelCatalog.VAD_FILE), MIN_VALID_VAD_SIZE)
 
-    fun isSherpaVadInstalled(context: Context): Boolean =
-        valid(fileFor(context, ModelCatalog.SHERPA_VAD_FILE), MIN_VALID_VAD_SIZE)
-
     fun skipSilence(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SKIP_SILENCE, false)
 
@@ -336,113 +249,12 @@ object ModelManager {
             .putBoolean(KEY_SKIP_SILENCE, enabled).apply()
     }
 
-    // Sampling the process means two binder calls into system_server, so it costs real time on a
-    // phone with little memory to spare. On by default — the figures are the whole point of the
-    // benchmark history — but switchable, so its weight on a run can be measured by turning it off.
-    fun liveStats(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LIVE_STATS, true)
-
-    fun setLiveStats(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_LIVE_STATS, enabled).apply()
-    }
-
     fun transcribeAfterStop(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_TRANSCRIBE_AFTER_STOP, false)
 
     fun setTranscribeAfterStop(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_TRANSCRIBE_AFTER_STOP, enabled).apply()
-    }
-
-    fun pauseMediaOnRecording(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PAUSE_MEDIA_ON_RECORDING, false)
-
-    fun setPauseMediaOnRecording(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_PAUSE_MEDIA_ON_RECORDING, enabled).apply()
-    }
-
-    fun keyboardStats(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEYBOARD_STATS, false)
-
-    fun setKeyboardStats(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_KEYBOARD_STATS, enabled).apply()
-    }
-
-    fun keyboardHeight(context: Context): KeyboardHeight =
-        KeyboardHeight.fromStorage(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("keyboardHeight", null))
-
-    fun setKeyboardHeight(context: Context, height: KeyboardHeight) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("keyboardHeight", height.storageValue).apply()
-    }
-
-    fun keyboardDeleteWords(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("keyboardDeleteWords", false)
-
-    fun setKeyboardDeleteWords(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean("keyboardDeleteWords", enabled).apply()
-    }
-
-    fun keyboardKeepOpen(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEYBOARD_KEEP_OPEN, false)
-
-    fun setKeyboardKeepOpen(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_KEYBOARD_KEEP_OPEN, enabled).apply()
-    }
-
-    fun keyboardSelectFinal(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEYBOARD_SELECT_FINAL, false)
-
-    fun setKeyboardSelectFinal(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_KEYBOARD_SELECT_FINAL, enabled).apply()
-    }
-
-    fun keyboardAutoListen(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_KEYBOARD_AUTO_LISTEN, false)
-
-    fun setKeyboardAutoListen(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_KEYBOARD_AUTO_LISTEN, enabled).apply()
-    }
-
-    data class KeyboardUsage(val sessions: Long, val words: Long, val timeMs: Long)
-
-    fun keyboardUsage(context: Context): KeyboardUsage {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return KeyboardUsage(
-            sessions = prefs.getLong(KEY_KB_SESSIONS, 0),
-            words = prefs.getLong(KEY_KB_WORDS, 0),
-            timeMs = prefs.getLong(KEY_KB_TIME_MS, 0)
-        )
-    }
-
-    fun addKeyboardSession(context: Context) {
-        if (!keyboardStats(context)) return
-        addKeyboardCount(context, KEY_KB_SESSIONS, 1)
-    }
-
-    fun addKeyboardWords(context: Context, text: String) {
-        if (!keyboardStats(context)) return
-        val words = text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
-        if (words > 0) {
-            addKeyboardCount(context, KEY_KB_WORDS, words.toLong())
-        }
-    }
-
-    fun addKeyboardTime(context: Context, ms: Long) {
-        if (!keyboardStats(context) || ms <= 0) return
-        addKeyboardCount(context, KEY_KB_TIME_MS, ms)
-    }
-
-    private fun addKeyboardCount(context: Context, key: String, amount: Long) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit().putLong(key, prefs.getLong(key, 0) + amount).apply()
     }
 
     fun language(context: Context): String? =
@@ -481,40 +293,13 @@ object ModelManager {
         return fileFor(context, ModelCatalog.VAD_FILE).absolutePath
     }
 
-    fun sherpaVadModelPath(context: Context): String? {
-        if (!skipSilence(context) || !isSherpaVadInstalled(context)) {
-            return null
-        }
-        return fileFor(context, ModelCatalog.SHERPA_VAD_FILE).absolutePath
-    }
-
     fun activeModelUsesVad(context: Context): Boolean {
-        if (EndpointPlugins.plugin?.isActive(context) == true) {
-            return false
-        }
-        if (SherpaPlugins.plugin?.selectedId(context) != null) {
-            return true
-        }
         val active = openActiveModel(context) ?: return true
         return try {
             LocalModelsPlugins.plugin?.usesVadModel(active.path) ?: true
         } catch (ignore: Throwable) {
             true
         }
-    }
-
-    @Synchronized
-    fun downloadSherpaVad(
-        context: Context,
-        onProgress: (downloaded: Long, total: Long) -> Unit,
-        isCancelled: () -> Boolean
-    ): File {
-        val dest = fileFor(context, ModelCatalog.SHERPA_VAD_FILE)
-        if (valid(dest, MIN_VALID_VAD_SIZE)) {
-            return dest
-        }
-        downloadUrl(ModelCatalog.SHERPA_VAD_URL, dest, onProgress, isCancelled, MIN_VALID_VAD_SIZE)
-        return dest
     }
 
     @Synchronized

@@ -1,4 +1,4 @@
-# Testing Scrib on a phone from a script
+# Testing Heardnote on a phone from a script
 
 Entry points that let a test agent (or a person over adb) drive the app without stumbling
 through incidental UI — the system file picker, permission dialogs, the share chooser. Each
@@ -17,8 +17,8 @@ build, needs no root) and starts transcription via the app's real `ACTION_SEND` 
 dialog appears. The transcript lands in `files/history/` inside the app's data dir:
 
 ```sh
-adb shell run-as org.scrib.transcriber.debug ls -t files/history
-adb shell run-as org.scrib.transcriber.debug cat files/history/<id>.json
+adb shell run-as com.alexgranados.heardnote.debug ls -t files/history
+adb shell run-as com.alexgranados.heardnote.debug cat files/history/<id>.json
 ```
 
 The same file delivery works for anything that accepts a file: `run-as` puts it at
@@ -35,7 +35,7 @@ adb exec-out uiautomator dump /dev/tty | grep -o 'resource-id="scrib[^"]*"'
 # tap one: read its bounds="[l,t][r,b]" from the same dump and input tap the centre
 ```
 
-Scheme: `scrib/tab/<home|record|file|keyboard|settings>` for the bottom navigation,
+Scheme: `scrib/tab/<home|file|settings>` for the bottom navigation,
 `scrib/home/record`, `scrib/home/pick_file`, `scrib/home/active_model`,
 `scrib/transcribe/pick_file`, `scrib/record/button`, `scrib/appbar/about`.
 
@@ -49,11 +49,11 @@ MainActivity reads a string extra naming the tab and lands there on launch — c
 singleTop re-delivery to the running instance alike. Unknown names are ignored:
 
 ```sh
-adb shell am start -W -n org.scrib.transcriber.debug/org.scrib.transcriber.MainActivity \
+adb shell am start -W -n com.alexgranados.heardnote.debug/org.scrib.transcriber.MainActivity \
     --es org.scrib.transcriber.OPEN_TAB settings
 ```
 
-Names match the bottom tabs: `home`, `record`, `file` (transcription), `keyboard`, `settings`.
+Names match the bottom tabs: `home`, `file` (transcription), `settings`.
 
 One thing to expect on every launch after a finished run: the transcription dialog restores
 itself from the persisted transcript and sits on top of whatever tab was requested. Dismiss
@@ -61,14 +61,14 @@ it with BACK (the dialog's Close works too) before asserting against the screen.
 
 ## Debug command receiver
 
-Debug builds carry an exported receiver answering four commands; every result lands on the
+Debug builds carry an exported receiver answering a few commands; every result lands on the
 `scrib.state` logcat tag. Broadcasts reach it only when the process is alive — this ColorOS
 ROM even blocks shell broadcasts into a background app — so start the activity first and
 target the receiver by component:
 
 ```sh
-adb shell am start -W -n org.scrib.transcriber.debug/org.scrib.transcriber.MainActivity
-RCV=org.scrib.transcriber.debug/org.scrib.transcriber.TestCommandsReceiver
+adb shell am start -W -n com.alexgranados.heardnote.debug/org.scrib.transcriber.MainActivity
+RCV=com.alexgranados.heardnote.debug/org.scrib.transcriber.TestCommandsReceiver
 adb shell am broadcast -n $RCV -a org.scrib.transcriber.test.STATE
 adb logcat -d -s scrib.state
 ```
@@ -76,25 +76,16 @@ adb logcat -d -s scrib.state
 - `STATE` — snapshot: package, active model, language, installed models, transcription run
   (file, running, percent, error), history size.
 - `OPEN_TAB --es tab file` — same as the MainActivity extra.
-- `TRANSCRIBE --es path /android_asset/jfk.wav` — transcribe without any file delivery at
-  all (the asset ships in local builds). A plain path must be inside the app's own dirs —
-  deliver with `run-as cp` like `send-audio.sh` does. An in-flight run answers "busy".
-  Runs are ephemeral by default: the result lives in memory for the dialog, while history,
-  the stored last transcript and benchmarks stay untouched, so screen assertions against
+- `TRANSCRIBE --es path …`: transcribe a file inside the app's own dirs. Deliver it with `run-as cp` like `send-audio.sh` does. An in-flight run answers "busy".
+  Runs are ephemeral by default: the result lives in memory for the dialog, while history
+  and the stored last transcript stay untouched, so screen assertions against
   counts do not flake between runs. `--ez ephemeral false` opts into the user-like path
   that persists everything.
 - `TRANSCRIBE --es path … --el start_ms 1000 --el end_ms 5000` — transcribe only the
   half-open [start_ms, end_ms) stretch of the file; the transcript's timestamps stay in
   original file time. Absent or negative extras mean the whole file, and an end at or
   before the start falls back to the whole file with a line on the log.
-- `API_TRANSCRIBE --es target <package> --es path … [--el start_ms --el end_ms]` — bind to
-  `<package>`'s Open Transcribe service as a real cross-process client (contract v5) and
-  transcribe the file, optionally as a time range. The path must be inside THIS app's own
-  dirs (deliver with `run-as cp`), since this app opens the descriptor it hands over. Logs
-  `api: contractVersion=N` and every callback (`api: segment/start/end/error`) on the tag;
-  the terminal callback unbinds. Both apps must be debug builds with a model ready on the
-  service side.
-- `IMPORT_MODEL --es path /data/data/org.scrib.transcriber.debug/files/model.gguf` — copies
+- `IMPORT_MODEL --es path /data/data/com.alexgranados.heardnote.debug/files/model.gguf` — copies
   the file into the model dir (off the main thread; watch the tag for done/failed).
 
 Security posture: the receiver ships in debug artifacts only, and from Android 14 on it

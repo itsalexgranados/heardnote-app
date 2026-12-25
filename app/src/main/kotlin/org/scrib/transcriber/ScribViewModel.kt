@@ -4,26 +4,15 @@ import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.SystemClock
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 enum class RowState { NotDownloaded, Downloading, Installed, Active, Failed }
 
@@ -45,33 +34,17 @@ data class ScribUiState(
     val firstRun: Boolean,
     val activeName: String?,
     val standard: List<ModelRow>,
-    val sherpaRows: List<ModelRow>,
-    val sherpaBusy: Boolean,
     val custom: List<ModelRow>,
     val statusMsg: String,
     val statusError: Boolean,
     val skipSilence: Boolean,
     val vadSupported: Boolean,
-    val liveStats: Boolean,
     val transcribeAfterStop: Boolean,
-    val pauseMediaOnRecording: Boolean,
-    val keyboardStats: Boolean,
-    val keyboardAutoListen: Boolean,
-    val keyboardKeepOpen: Boolean,
-    val keyboardDeleteWords: Boolean,
-    val keyboardSelectFinal: Boolean,
-    val keyboardHeight: KeyboardHeight,
-    val keyboardUsage: ModelManager.KeyboardUsage,
-    val keyboardLayouts: KeyboardLayoutSettings,
     // Progress of the one-off VAD model download, or -1 when nothing is being fetched.
     val vadProgress: Int,
     val dictionaryEnabled: Boolean,
-    val benchmarkRuns: List<BenchmarkRun>,
-    val benchmarkBatch: BenchmarkBatchState,
-    val benchmarkModelCount: Int,
     val history: List<TranscriptHistory.Entry>,
-    val pinnedIds: Set<String>,
-    val remoteHost: String?
+    val pinnedIds: Set<String>
 )
 
 // A take in progress: how long it has been running and the recent microphone levels the meter
@@ -97,7 +70,6 @@ data class TranscribeUi(
     val error: String?,
     val sourceUri: Uri? = null,
     val modelName: String? = null,
-    val metrics: TranscriptionMetrics = TranscriptionMetrics(),
     val segments: List<TranscriptSegment> = emptyList(),
     val format: TranscriptFormat = TranscriptFormat.TXT,
     // How far whisper is through the audio, or -1 while the file is still being decoded.
@@ -108,7 +80,6 @@ data class TranscribeUi(
     // The stretch of the file this run covers, or null for the whole recording.
     val range: AudioRange? = null,
     val startedAtElapsedMs: Long? = null,
-    val usesEndpoint: Boolean = false,
     val audioPrepared: Boolean = false,
     // The history entry this run fills in, when the audio was already kept there.
     val historyId: String? = null,
@@ -128,10 +99,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile private var statusMsg = ""
     @Volatile private var statusError = false
-    @Volatile private var benchmarkBatch = BenchmarkBatchState()
-    private var keyboardLayouts: KeyboardLayoutSettings? = null
-
-    @Volatile private var sherpaBusy = false
 
     private val ctx get() = getApplication<Application>()
     private fun str(id: Int, vararg args: Any): String = ctx.getString(id, *args)
@@ -158,11 +125,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     private fun push() { _state.value = build() }
 
     private fun build(): ScribUiState {
-        val installed = if (BuildConfig.LOCAL_MODELS) {
-            ModelManager.installedFileNames(ctx).toHashSet()
-        } else {
-            emptySet()
-        }
+        val installed = ModelManager.installedFileNames(ctx).toHashSet()
         val active = ModelManager.activeFileName(ctx)
         val pinnedIds = ModelManager.pinnedModels(ctx)
         fun stateOf(f: String): RowState = when {
@@ -171,7 +134,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
             installed.contains(f) -> if (f == active) RowState.Active else RowState.Installed
             else -> RowState.NotDownloaded
         }
-        val standard = if (!BuildConfig.LOCAL_MODELS) emptyList() else ModelCatalog.MODELS.map { m ->
+        val standard = ModelCatalog.MODELS.map { m ->
             ModelRow(
                 id = m.fileName, name = m.displayName,
                 badge = listOfNotNull(
@@ -186,10 +149,8 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         val customFiles = LinkedHashSet<String>()
-        if (BuildConfig.LOCAL_MODELS) {
-            customFiles.addAll(ModelManager.installedCustomFileNames(ctx))
-            downloads.forEach { (f, p) -> if (p.model?.custom == true) customFiles.add(f) }
-        }
+        customFiles.addAll(ModelManager.installedCustomFileNames(ctx))
+        downloads.forEach { (f, p) -> if (p.model?.custom == true) customFiles.add(f) }
         val custom = customFiles.map { f ->
             val multi = !ModelCatalog.isEnglishOnly(f)
             ModelRow(
@@ -216,37 +177,16 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         val activeFriendly = ModelManager.activeDisplayName(ctx)
-        val sherpaRows = (SherpaPlugins.plugin?.modelRows(ctx, active) ?: emptyList())
-            .map { if (it.id in pinnedIds) it.copy(pinned = true) else it }
-        val endpointReady = EndpointPlugins.plugin?.isActive(ctx) == true
         return ScribUiState(
-            firstRun = !endpointReady && installed.isEmpty() && downloads.isEmpty() &&
-                sherpaRows.isEmpty() && !sherpaBusy && ModelManager.externalModel(ctx) == null,
-            activeName = activeFriendly, standard = standard, sherpaRows = sherpaRows, sherpaBusy = sherpaBusy, custom = custom,
+            firstRun = installed.isEmpty() && downloads.isEmpty() && ModelManager.externalModel(ctx) == null,
+            activeName = activeFriendly, standard = standard, custom = custom,
             statusMsg = statusMsg, statusError = statusError,
-            skipSilence = BuildConfig.LOCAL_MODELS && ModelManager.skipSilence(ctx), vadProgress = vadPct,
-            vadSupported = BuildConfig.LOCAL_MODELS && ModelManager.activeModelUsesVad(ctx),
-            liveStats = ModelManager.liveStats(ctx),
+            skipSilence = ModelManager.skipSilence(ctx), vadProgress = vadPct,
+            vadSupported = ModelManager.activeModelUsesVad(ctx),
             transcribeAfterStop = ModelManager.transcribeAfterStop(ctx),
-            pauseMediaOnRecording = ModelManager.pauseMediaOnRecording(ctx),
-            keyboardStats = ModelManager.keyboardStats(ctx),
-            keyboardAutoListen = ModelManager.keyboardAutoListen(ctx),
-            keyboardKeepOpen = ModelManager.keyboardKeepOpen(ctx),
-            keyboardDeleteWords = ModelManager.keyboardDeleteWords(ctx),
-            keyboardSelectFinal = ModelManager.keyboardSelectFinal(ctx),
-            keyboardHeight = ModelManager.keyboardHeight(ctx),
-            keyboardUsage = ModelManager.keyboardUsage(ctx),
-            keyboardLayouts = keyboardLayouts ?: KeyboardLayouts.settings(ctx).also { keyboardLayouts = it },
             dictionaryEnabled = Dictionary.isEnabled(ctx),
-            benchmarkRuns = BenchmarkStore.load(ctx),
-            benchmarkBatch = benchmarkBatch,
-            benchmarkModelCount = if (BuildConfig.LOCAL_MODELS) installed.size + sherpaRows.size else 0,
             history = history(),
-            pinnedIds = pinnedIds,
-            remoteHost = EndpointPlugins.plugin
-                ?.takeIf { it.isActive(ctx) }
-                ?.host(ctx)
-                ?.takeIf { it.isNotEmpty() }
+            pinnedIds = pinnedIds
         )
     }
 
@@ -255,51 +195,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         startDownload(model)
     }
 
-    fun importSherpa(
-        displayName: String,
-        modelType: String,
-        languages: List<String>?,
-        parts: Map<String, Uri>,
-        completed: (Throwable?) -> Unit = {}
-    ) {
-        if (BenchmarkBatchGate.isActive) {
-            completed(IllegalStateException("Benchmark is active"))
-            return
-        }
-        val plugin = SherpaPlugins.plugin
-        if (plugin == null) {
-            completed(IllegalStateException("Sherpa support is unavailable"))
-            return
-        }
-        if (sherpaBusy) {
-            completed(IllegalStateException("Another model import is already running"))
-            return
-        }
-        sherpaBusy = true
-        statusMsg = ""; statusError = false
-        push()
-        viewModelScope.launch {
-            var failure: Throwable? = null
-            try {
-                val id = withContext(Dispatchers.IO) {
-                    plugin.importModel(ctx, displayName, modelType, languages, parts)
-                }
-                if (!ModelManager.hasActiveModel(ctx)) {
-                    ModelManager.setActive(ctx, id)
-                }
-            } catch (e: Throwable) {
-                failure = e
-                statusMsg = e.message ?: "Sherpa import failed"
-                statusError = true
-            }
-            sherpaBusy = false
-            completed(failure)
-            push()
-        }
-    }
-
     private fun startDownload(model: WhisperModel, activateOnComplete: Boolean = false, statusLabel: String? = null) {
-        if (BenchmarkBatchGate.isActive) return
         ModelDownloads.model(ctx, model, activateOnComplete, statusLabel)
     }
 
@@ -307,7 +203,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     // The setting only goes on once its detector is present, and can cancel a pending download.
     fun setSkipSilence(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
         if (enabled && !ModelManager.activeModelUsesVad(ctx)) return
         if (!enabled) {
             ModelDownloads.cancelVad()
@@ -315,72 +210,20 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
             push()
             return
         }
-        val sherpaActive = SherpaPlugins.plugin?.selectedId(ctx) != null
-        val installed = if (sherpaActive) ModelManager.isSherpaVadInstalled(ctx) else ModelManager.isVadInstalled(ctx)
-        if (installed) {
+        if (ModelManager.isVadInstalled(ctx)) {
             ModelManager.setSkipSilence(ctx, true)
             push()
         } else {
-            ModelDownloads.vad(ctx, sherpaActive)
+            ModelDownloads.vad(ctx)
         }
     }
 
-    fun setLiveStats(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setLiveStats(ctx, enabled)
-        push()
-    }
-
     fun setTranscribeAfterStop(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
         ModelManager.setTranscribeAfterStop(ctx, enabled)
         push()
     }
 
-    fun setPauseMediaOnRecording(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setPauseMediaOnRecording(ctx, enabled)
-        push()
-    }
-
-    fun setKeyboardStats(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setKeyboardStats(ctx, enabled)
-        push()
-    }
-
-    fun setKeyboardHeight(height: KeyboardHeight) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setKeyboardHeight(ctx, height)
-        push()
-    }
-
-    fun setKeyboardDeleteWords(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setKeyboardDeleteWords(ctx, enabled)
-        push()
-    }
-
-    fun setKeyboardKeepOpen(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setKeyboardKeepOpen(ctx, enabled)
-        push()
-    }
-
-    fun setKeyboardSelectFinal(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setKeyboardSelectFinal(ctx, enabled)
-        push()
-    }
-
-    fun setKeyboardAutoListen(enabled: Boolean) {
-        if (BenchmarkBatchGate.isActive) return
-        ModelManager.setKeyboardAutoListen(ctx, enabled)
-        push()
-    }
-
     fun activate(fileName: String) {
-        if (BenchmarkBatchGate.isActive) return
         ModelManager.setActive(ctx, fileName)
         releaseSwitchedAwayModel()
         statusMsg = ""; statusError = false
@@ -395,17 +238,10 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     // Releasing blocks behind a running transcription, so it cannot happen on the main thread.
     private fun releaseSwitchedAwayModel() {
-        viewModelScope.launch(Dispatchers.IO) { TranscriptionEngine.releaseAll(ctx) }
-    }
-
-    fun setKeyboardLayouts(enabled: Boolean, keys: List<String>, customKeys: List<String>) {
-        KeyboardLayouts.save(ctx, enabled, keys, customKeys)
-        keyboardLayouts = KeyboardLayouts.settings(ctx)
-        push()
+        viewModelScope.launch(Dispatchers.IO) { TranscriptionEngine.releaseAll() }
     }
 
     fun setupForLanguage(language: LanguageOption?) {
-        if (BenchmarkBatchGate.isActive) return
         if (language == null) {
             ModelManager.clearLanguage(ctx)
             statusMsg = str(R.string.status_lang_auto)
@@ -432,23 +268,14 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(fileName: String) {
-        if (BenchmarkBatchGate.isActive) return
-        if (SherpaPlugins.plugin?.deleteModel(ctx, fileName) == true) {
-            push()
-            return
-        }
         ModelManager.delete(ctx, fileName)
         ModelDownloads.clearFailure(fileName)
         push()
     }
 
-    fun refresh() {
-        keyboardLayouts = KeyboardLayouts.settings(ctx)
-        push()
-    }
+    fun refresh() = push()
 
     fun addCustom(url: String) {
-        if (BenchmarkBatchGate.isActive) return
         val model = try {
             ModelManager.customModelFromUrl(url)
         } catch (e: Exception) {
@@ -460,7 +287,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importModel(uri: Uri, suggestedName: String?) {
-        if (BenchmarkBatchGate.isActive) return
         statusMsg = str(R.string.status_importing); statusError = false; push()
         viewModelScope.launch {
             try {
@@ -474,7 +300,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importExternalModel(uri: Uri, suggestedName: String?) {
-        if (BenchmarkBatchGate.isActive) return
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { ModelManager.useSharedModel(ctx, uri, suggestedName) }
@@ -492,21 +317,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun selfTest() {
-        if (BenchmarkBatchGate.isActive) return
-        SherpaPlugins.plugin?.selfTestNotice(ctx)?.let {
-            statusMsg = it
-            statusError = false; push(); return
-        }
-        val local = LocalModelsPlugins.plugin ?: return
-        statusMsg = str(R.string.status_running_selftest); statusError = false; push()
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) { local.selfTest(ctx) }
-            statusMsg = result.message; statusError = result.failed
-            push()
-        }
-    }
-
     private fun hostOf(url: String): String = try {
         Uri.parse(url).host ?: "huggingface.co"
     } catch (e: Exception) {
@@ -520,15 +330,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         TranscriptionRun.restore(ctx)
         if (RecordingForegroundService.state.value == null) RecordingLibrary.recover(ctx)
         viewModelScope.launch {
-            BenchmarkStore.revisions.collect { push() }
-        }
-        viewModelScope.launch {
-            BenchmarkRunner.state.collect {
-                benchmarkBatch = it
-                push()
-            }
-        }
-        viewModelScope.launch {
             TranscriptionRun.historyUpdates.collect {
                 historyCache = null
                 push()
@@ -536,23 +337,11 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun transcribeFiles(
-        items: List<Pair<Uri, String?>>,
-        range: AudioRange? = null,
-        denoise: Boolean = false
-    ) {
+    fun transcribeFiles(items: List<Pair<Uri, String?>>, range: AudioRange? = null) {
         if (items.isEmpty()) return
-        if (!TranscriptionRun.startFiles(ctx, items.map { (uri, name) -> uri to (name ?: "audio") }, range, denoise)) {
+        if (!TranscriptionRun.startFiles(ctx, items.map { (uri, name) -> uri to (name ?: "audio") }, range)) {
             toast(R.string.heardnote_busy)
         }
-    }
-
-    fun benchmarkFile(uri: Uri, displayName: String?) {
-        BenchmarkRunner.start(ctx, uri, displayName ?: "audio")
-    }
-
-    fun cancelBenchmark() {
-        BenchmarkRunner.cancel()
     }
 
     fun setTranscriptFormat(format: TranscriptFormat) {
@@ -645,122 +434,27 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val recorder = VoiceRecorder(ctx)
+    val recording: StateFlow<RecordingUi?> = RecordingForegroundService.state
 
-    private val _recording = MutableStateFlow<RecordingUi?>(null)
-    val recording: StateFlow<RecordingUi?> =
-        combine(RecordingForegroundService.state, _recording) { live, file -> live ?: file }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, RecordingForegroundService.state.value)
-
-    private var recordJob: Job? = null
-    private var recordFile: File? = null
-
+    // The service keeps the audio whether the text comes along with it or afterwards.
     fun startRecording() {
-        if (_recording.value != null || RecordingForegroundService.state.value != null ||
-            BenchmarkBatchGate.isActive) return
+        if (RecordingForegroundService.state.value != null) return
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             toast(R.string.record_denied); return
         }
-        // The service keeps the audio whether the text comes along with it or afterwards.
-        if (RecordingForegroundService.localRecording(ctx)) {
-            RecordingForegroundService.start(ctx)
-            return
-        }
-        if (TranscriptionRun.running) {
-            toast(R.string.heardnote_busy); return
-        }
-        val file = File(recordingsDir(), str(R.string.record_name, stamp()) + RECORDING_EXTENSION)
-        try {
-            recorder.start(file)
-        } catch (e: Throwable) {
-            toast(R.string.record_failed); return
-        }
-        recordFile = file
-        _recording.value = RecordingUi(0, emptyList())
-        val startedAt = SystemClock.elapsedRealtime()
-        recordJob = viewModelScope.launch {
-            while (true) {
-                delay(LEVEL_INTERVAL_MS)
-                val level = recorder.level()
-                val current = _recording.value ?: break
-                _recording.value = current.copy(
-                    elapsedMs = SystemClock.elapsedRealtime() - startedAt,
-                    levels = (current.levels + level).takeLast(LEVEL_HISTORY)
-                )
-            }
-        }
+        RecordingForegroundService.start(ctx)
     }
 
-    // Stopping hands the take straight to transcription — that is the only reason it was recorded.
-    fun stopRecording() {
-        if (RecordingForegroundService.state.value != null) {
-            RecordingForegroundService.stop()
-        } else {
-            stopFileRecording()
-        }
-    }
-
-    fun stopFileRecording() {
-        val file = endRecording() ?: return
-        if (!recorder.stop() || file.length() == 0L) {
-            file.delete()
-            toast(R.string.record_empty); return
-        }
-        TranscriptionRun.start(ctx, Uri.fromFile(file), file.nameWithoutExtension, source = null, onFinished = { file.delete() })
-    }
+    fun stopRecording() = RecordingForegroundService.stop()
 
     fun pauseRecording(paused: Boolean) = RecordingForegroundService.setPaused(paused)
 
     fun renameRecording(title: String) = RecordingForegroundService.rename(title)
 
-    fun cancelRecording() {
-        if (RecordingForegroundService.state.value != null) {
-            RecordingForegroundService.cancel()
-        } else {
-            cancelFileRecording()
-        }
-    }
-
-    private fun cancelFileRecording() {
-        val file = endRecording() ?: return
-        recorder.stop()
-        file.delete()
-    }
-
-    private fun endRecording(): File? {
-        recordJob?.cancel()
-        recordJob = null
-        _recording.value = null
-        val file = recordFile
-        recordFile = null
-        return file
-    }
-
-    // Nothing is kept between runs: a leftover here is from a take whose process died mid-recording.
-    private fun recordingsDir(): File {
-        val dir = File(ctx.cacheDir, "recordings")
-        dir.mkdirs()
-        dir.listFiles()?.forEach { it.delete() }
-        return dir
-    }
-
-    private fun stamp(): String = SimpleDateFormat(STAMP_PATTERN, Locale.ROOT).format(Date())
+    fun cancelRecording() = RecordingForegroundService.cancel()
 
     // The status box sits far below the record button; a take that never started has to say so
     // where the user is looking.
     private fun toast(id: Int) = Toast.makeText(ctx, str(id), Toast.LENGTH_SHORT).show()
 
-    override fun onCleared() {
-        super.onCleared()
-        cancelFileRecording()
-    }
-
-    private companion object {
-        const val LEVEL_INTERVAL_MS = 100L
-        const val LEVEL_HISTORY = 28
-        const val RECORDING_EXTENSION = ".m4a"
-
-        // Doubles as the name on screen and on the saved transcript, so no colon and no dot.
-        const val STAMP_PATTERN = "yyyy-MM-dd HH-mm"
-    }
 }

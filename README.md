@@ -6,7 +6,7 @@ online to download a speech model.
 
 This is a modified version of [Scrib](https://github.com/23rd/Scrib) by 23rd,
 started on 2026-12-25 from Scrib 0.46. Scrib does the hard part, the on-device
-transcription. Its own documentation is in [SCRIB.md](SCRIB.md).
+transcription, and its repository documents that part.
 
 ## What this fork changes
 
@@ -26,8 +26,11 @@ transcription. Its own documentation is in [SCRIB.md](SCRIB.md).
   match. The result is always saved as a new recording.
 - The app opens on your recordings, grouped by month, with a search over names and
   texts. Favorites have their own folder at the top.
-- The settings keep only what a recorder needs. Scrib's benchmarks, live stats,
-  floating dock and media pausing are no longer shown.
+- It only does what a recorder needs. Scrib's voice keyboard, its transcription
+  service for other apps, benchmarks, noise removal and floating dock are gone, and
+  so are its Max and Remote versions.
+- The app is in English and Spanish. Speech is still transcribed in every language
+  the chosen model understands.
 - A recording can be paused and resumed, and the microphone is released meanwhile.
 - A short welcome suggests a speech model for your language and your phone, which
   is Parakeet when there is enough memory for it, and lets you pick another.
@@ -48,9 +51,9 @@ git clone --recurse-submodules <repo-url>
 `-Pndk=<version>` and `-PbuildTools=<version>` use other installed versions of
 those tools.
 
-New code lives in `app/src/heardnote`, to keep changes to Scrib's own files
-small and its updates easy to merge.
+New code lives in `app/src/heardnote`. The rest comes from Scrib.
 
 ## License
 
-[GPL-3.0 or later](LICENSE), the same as Scrib.
+[GPL-3.0 or later](LICENSE), the same as Scrib. The speech models run on
+[transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).

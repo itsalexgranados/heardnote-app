@@ -1,19 +1,12 @@
-Scrib turns speech into text entirely on your device, using open speech models. Nothing is uploaded — the app only goes online to download a model you choose.
+Heardnote is a voice recorder that turns speech into text on your phone. It only goes online to download the speech model.
 
-Two ways to use it
+• Record and pause, with the text appearing as you speak or once you finish.
+• Tap a sentence to hear it, or switch to the sound waves.
+• Import audio from your phone or share it from other apps to transcribe it.
+• Search your recordings by name or by what was said.
+• Crop a recording or remove any part. The result is saved as a copy.
+• Keep recordings in Documents/Voice Notes or in the folder you choose. They stay there if you uninstall the app.
 
-• Transcribe your own audio. Pick any audio file on your phone and get the text, right in the app, fully offline.
+The first time, Heardnote suggests a speech model for your language and your phone. Models are downloaded separately and you can change them in Settings.
 
-• A transcription engine for other apps. Scrib also runs in the background. Apps that support it — such as Forkgram — can turn a voice message into text through Scrib, on your device. In that app's settings, choose Scrib as the offline transcriber.
-
-Models
-
-Scrib transcribes with open speech models — Whisper, Parakeet, SenseVoice, Canary, Moonshine, GigaAM and more — through one small ggml runtime. Download one on the main screen, or pick your language and Scrib fetches a suitable one. Larger models are more accurate but slower and bigger to download; keep several and switch any time. You can also add any compatible model by direct link, or import a file from your device. Models are downloaded separately and are not bundled in the app. The sherpa-only families — streaming Zipformer, Dolphin, FireRed — ship as Scrib Max on GitHub.
-
-Privacy
-
-Transcription runs 100% on device. Your voice messages never leave your phone. The only network access is downloading a speech model you pick.
-
-For developers
-
-Any app can use Scrib as an offline transcriber through the open Open Transcribe contract (org.opentranscribe.api) — a small AIDL service, no SDK and no network. The contract is vendor-neutral, so apps aren't tied to Scrib: they can bind any compatible transcriber the user has installed.
+Heardnote is open source (GPL-3.0 or later) and based on Scrib, by 23rd.

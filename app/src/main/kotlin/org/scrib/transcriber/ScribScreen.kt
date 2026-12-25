@@ -6,20 +6,17 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import android.text.format.DateUtils
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -48,8 +45,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
@@ -70,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -83,7 +77,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -91,11 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.DateFormat
-import java.util.Collections
-import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,7 +96,6 @@ internal data class Actions(
     val onDelete: (String) -> Unit,
     val onAddUrl: (String) -> Unit,
     val onImport: (Uri, String?) -> Unit,
-    val onSelfTest: () -> Unit,
     val onTogglePinned: (String) -> Unit,
     val onChooseModel: () -> Unit = {}
 )
@@ -116,7 +104,6 @@ internal enum class ScribTab(val labelRes: Int, val icon: Int) {
     Home(R.string.history_section_title, R.drawable.ic_tab_mic),
     Record(R.string.nav_record, R.drawable.ic_tab_mic),
     File(R.string.nav_transcribe, R.drawable.ic_tab_graphic_eq),
-    Keyboard(R.string.nav_keyboard, R.drawable.ic_tab_keyboard),
     Settings(R.string.nav_settings, R.drawable.ic_tab_settings)
 }
 
@@ -139,20 +126,9 @@ internal fun ScribScreen(
     onAddUrl: (String) -> Unit,
     onImport: (Uri, String?) -> Unit,
     onImportExternal: (Uri, String?) -> Unit,
-    onSelfTest: () -> Unit,
-    onBenchmarkFile: (Uri, String?) -> Unit,
-    onCancelBenchmark: () -> Unit,
     onPickLanguage: (LanguageOption?) -> Unit,
     onSkipSilence: (Boolean) -> Unit,
-    onLiveStats: (Boolean) -> Unit,
     onTranscribeAfterStop: (Boolean) -> Unit,
-    onPauseMediaOnRecording: (Boolean) -> Unit,
-    onKeyboardStats: (Boolean) -> Unit,
-    onConfigureKeyboardLayouts: (Boolean, List<String>, List<String>) -> Unit,
-    onImportSherpa: (String, String, List<String>?, Map<String, Uri>, (Throwable?) -> Unit) -> Unit,
-    sherpaPlugin: SherpaPlugin?,
-    endpointPlugin: EndpointPlugin?,
-    onEndpointChanged: () -> Unit,
     recording: RecordingUi?,
     onStartRecording: () -> Unit,
     onStopRecording: () -> Unit,
@@ -160,7 +136,7 @@ internal fun ScribScreen(
     onRenameRecording: (String) -> Unit,
     onCancelRecording: () -> Unit,
     transcription: TranscribeUi?,
-    onTranscribeFiles: (List<Pair<Uri, String?>>, AudioRange?, Boolean) -> Unit,
+    onTranscribeFiles: (List<Pair<Uri, String?>>, AudioRange?) -> Unit,
     externalFile: Uri?,
     onExternalFileHandled: (Uri) -> Unit,
     onCancelTranscription: () -> Unit,
@@ -173,13 +149,12 @@ internal fun ScribScreen(
     onSaveHistoryFile: (String, Uri, TranscriptFormat) -> Unit,
     onSaveReviewedCopy: suspend (TranscriptReviewSource, String) -> Boolean,
     onTogglePinned: (String) -> Unit,
-    benchmarkRuns: List<BenchmarkRun>,
     onAbout: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     var chooseModel by rememberSaveable { mutableStateOf(false) }
     val actions = Actions(
-        onDownload, onCancel, onUse, onDelete, onAddUrl, onImport, onSelfTest, onTogglePinned,
+        onDownload, onCancel, onUse, onDelete, onAddUrl, onImport, onTogglePinned,
         onChooseModel = { chooseModel = true }
     )
     var tab by rememberSaveable { mutableStateOf(ScribTab.Home) }
@@ -215,66 +190,7 @@ internal fun ScribScreen(
         when (uris.size) {
             0 -> Unit
             1 -> rangeTarget = uris.single()
-            else -> onTranscribeFiles(uris.map { it to queryDisplayName(context, it) }, null, false)
-        }
-    }
-    val exportScope = androidx.compose.runtime.rememberCoroutineScope()
-    var denoiseUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var pendingSource by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var pendingStart by rememberSaveable { mutableStateOf<Long?>(null) }
-    var pendingEnd by rememberSaveable { mutableStateOf<Long?>(null) }
-    var exportToken by remember { mutableStateOf<CancellationToken?>(null) }
-    var exportCancelling by remember { mutableStateOf(false) }
-    var exportResult by rememberSaveable { mutableStateOf<Int?>(null) }
-    val currentToken by androidx.compose.runtime.rememberUpdatedState(exportToken)
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { currentToken?.cancel() }
-    }
-    val denoisePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        denoiseUri = uri
-    }
-    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { output ->
-        val source = pendingSource
-        val start = pendingStart
-        val end = pendingEnd
-        pendingSource = null
-        pendingStart = null
-        pendingEnd = null
-        if (source != null && output != null && exportToken == null) {
-            val token = CancellationToken()
-            val range = if (start != null && end != null) AudioRange(start, end) else null
-            exportCancelling = false
-            exportToken = token
-            exportScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { DenoiseExport.save(context, source, output, range, token) }
-                    exportResult = R.string.denoise_export_success
-                } catch (_: CancelledException) {
-                    exportResult = R.string.denoise_export_cancelled
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    exportResult = R.string.denoise_export_failed
-                } finally {
-                    exportToken = null
-                }
-            }
-        }
-    }
-    fun requestCleanAudio(uri: Uri, fileName: String?, range: AudioRange?) {
-        if (pendingSource != null || exportToken != null) return
-        val stem = fileName?.substringBeforeLast('.')?.replace('/', '_')?.take(100)?.takeIf { it.isNotBlank() }
-            ?: "audio"
-        pendingSource = uri
-        pendingStart = range?.startMs
-        pendingEnd = range?.endMs
-        try {
-            exportPicker.launch("$stem-clean.wav")
-        } catch (_: android.content.ActivityNotFoundException) {
-            pendingSource = null
-            pendingStart = null
-            pendingEnd = null
-            exportResult = R.string.denoise_export_failed
+            else -> onTranscribeFiles(uris.map { it to queryDisplayName(context, it) }, null)
         }
     }
     // A refusal is reported by the recording attempt itself.
@@ -293,7 +209,6 @@ internal fun ScribScreen(
 
     val goBack = {
         when {
-            tab == ScribTab.Keyboard -> openSettings(SettingsPage.Main)
             tab == ScribTab.Settings && settingsPage == SettingsPage.Models && allModels -> allModels = false
             tab == ScribTab.Settings && settingsPage == SettingsPage.Models -> settingsPage = SettingsPage.Transcription
             tab == ScribTab.Settings && settingsPage != SettingsPage.Main -> settingsPage = SettingsPage.Main
@@ -302,11 +217,7 @@ internal fun ScribScreen(
     }
     BackHandler(tab != ScribTab.Home) { goBack() }
     LaunchedEffect(transcription?.running == true) {
-        if (transcription?.running == true) {
-            if (!state.benchmarkBatch.running) tab = ScribTab.Home
-        } else {
-            showRun = false
-        }
+        if (transcription?.running == true) tab = ScribTab.Home else showRun = false
     }
 
     Column(Modifier.fillMaxSize().background(cs.background)) {
@@ -316,17 +227,14 @@ internal fun ScribScreen(
             } else if (tab in BOTTOM_TABS) {
                 AppBar(onSettings = { openSettings(SettingsPage.Main) })
             } else {
-                SettingsBar(
-                    stringResource(if (tab == ScribTab.Settings) settingsPage.labelRes else R.string.nav_keyboard),
-                    onBack = goBack
-                )
+                SettingsBar(stringResource(settingsPage.labelRes), onBack = goBack)
             }
             when (tab) {
                 ScribTab.Home, ScribTab.Record -> RecordingsTab(
                     history = state.history,
                     folderOpen = favoritesOpen,
                     onFolder = { favoritesOpen = it },
-                    run = transcription?.takeIf { it.running && !state.benchmarkBatch.running },
+                    run = transcription?.takeIf { it.running },
                     finishing = recording?.takeIf { it.finishing },
                     onRecord = { if (FirstSteps.canRecord(context)) onStartRecording() else explainMicrophone = true },
                     onOpen = { entry, play -> playOnOpen = play; openHistoryId = entry.id },
@@ -336,7 +244,7 @@ internal fun ScribScreen(
                     selection = selection,
                     onSelection = { selection = it },
                     header = if (state.firstRun) {
-                        { NudgeCard(state, actions, onOpenSettings = { openSettings(SettingsPage.Models) }) }
+                        { NudgeCard(state, actions) }
                     } else if (state.activeName == null) {
                         { StatusCard(state, onOpenSettings = { openSettings(SettingsPage.Models) }) }
                     } else null
@@ -344,12 +252,8 @@ internal fun ScribScreen(
                 ScribTab.File -> FileTab(
                     state, actions,
                     onOpenTab = { openSettings(SettingsPage.Models) },
-                    onPick = { audioPicker.launch(arrayOf("audio/*", "video/*")) },
-                    onClean = if (sherpaPlugin != null && exportToken == null) {
-                        { denoisePicker.launch(arrayOf("audio/*", "video/*")) }
-                    } else null
+                    onPick = { audioPicker.launch(arrayOf("audio/*", "video/*")) }
                 )
-                ScribTab.Keyboard -> KeyboardTab(state.keyboardLayouts, onConfigureKeyboardLayouts)
                 ScribTab.Settings -> SettingsTab(
                     state = state,
                     actions = actions,
@@ -367,10 +271,6 @@ internal fun ScribScreen(
                         customExpanded = next
                         SectionState.setCustomModels(context, next)
                     },
-                    sherpaPlugin = sherpaPlugin,
-                    endpointPlugin = endpointPlugin,
-                    onEndpointChanged = onEndpointChanged,
-                    onImportSherpa = onImportSherpa,
                     onPickLanguage = { showLanguages = true },
                     onAddCustom = { showAdd = true },
                     onImportBin = { picker.launch(arrayOf("*/*")) },
@@ -387,7 +287,7 @@ internal fun ScribScreen(
                 )
             }
         }
-        if (tab in BOTTOM_TABS && !(tab == ScribTab.Home && (favoritesOpen || selection.isNotEmpty()))) BottomBar(tab, false, BOTTOM_TABS) { tab = it }
+        if (tab in BOTTOM_TABS && !(tab == ScribTab.Home && (favoritesOpen || selection.isNotEmpty()))) BottomBar(tab, BOTTOM_TABS) { tab = it }
     }
 
     if (showAdd) {
@@ -396,51 +296,8 @@ internal fun ScribScreen(
     if (showLanguages) {
         LanguageDialog(onDismiss = { showLanguages = false }, onPick = { showLanguages = false; onPickLanguage(it) })
     }
-    denoiseUri?.takeIf { pendingSource == null && exportToken == null }?.let { uri ->
-        val name = remember(uri) { queryDisplayName(context, uri) }
-        val clean: (AudioRange?) -> Unit = { range ->
-            denoiseUri = null
-            requestCleanAudio(uri, name, range)
-        }
-        androidx.compose.runtime.key(uri) {
-            RangeDialog(
-                uri = uri, fileName = name, canTranscribe = true, canDenoise = false,
-                denoiseByDefault = false, cleanOnly = true,
-                onDismiss = { denoiseUri = null },
-                onTranscribeRange = { range, _ -> clean(range) },
-                onTranscribeWhole = { clean(null) }
-            )
-        }
-    }
-    exportToken?.let { token ->
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text(stringResource(R.string.denoise_export_working)) },
-            text = { LinearProgressIndicator(Modifier.fillMaxWidth()) },
-            confirmButton = {
-                TactileTextButton(enabled = !exportCancelling, onClick = { exportCancelling = true; token.cancel() }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            }
-        )
-    }
-    exportResult?.let { message ->
-        AlertDialog(
-            onDismissRequest = { exportResult = null },
-            title = { Text(stringResource(message)) },
-            confirmButton = {
-                TactileTextButton(onClick = { exportResult = null }) { Text(stringResource(android.R.string.ok)) }
-            }
-        )
-    }
-    val currentExternal = externalFile?.takeIf {
-        denoiseUri == null && pendingSource == null && exportToken == null && exportResult == null &&
-            recording == null && transcription == null && !state.benchmarkBatch.running
-    }
-    val currentInternal = rangeTarget?.takeIf {
-        denoiseUri == null && pendingSource == null && exportToken == null && exportResult == null
-    }
-    (currentExternal ?: currentInternal)?.let { uri ->
+    val currentExternal = externalFile?.takeIf { recording == null && transcription == null }
+    (currentExternal ?: rangeTarget)?.let { uri ->
         val isExternal = currentExternal != null
         val target = uri to remember(uri) { queryDisplayName(context, uri) }
         val close = {
@@ -451,22 +308,10 @@ internal fun ScribScreen(
                 uri = uri,
                 fileName = target.second,
                 canTranscribe = !isExternal || state.activeName != null,
-                canDenoise = sherpaPlugin != null && EndpointPlugins.plugin?.isActive(context) != true,
-                denoiseByDefault = false,
-                onCleanExternal = if (isExternal && sherpaPlugin != null) {
-                    { range ->
-                        close()
-                        requestCleanAudio(uri, target.second, range)
-                    }
-                } else null,
                 onDismiss = close,
-                onTranscribeRange = { range, denoise ->
+                onTranscribe = { range ->
                     close()
-                    onTranscribeFiles(listOf(target), range, denoise)
-                },
-                onTranscribeWhole = { denoise ->
-                    close()
-                    onTranscribeFiles(listOf(target), null, denoise)
+                    onTranscribeFiles(listOf(target), range)
                 }
             )
         }
@@ -482,12 +327,12 @@ internal fun ScribScreen(
         }
     }
     val opensPlayer = transcription?.let { it.historyId != null && it.error == null && it.batchTotal <= 1 } == true
-    if (recording == null && transcription != null && !state.benchmarkBatch.running &&
+    if (recording == null && transcription != null &&
         (if (transcription.running) showRun else !opensPlayer)
     ) {
         transcription.let { t ->
         TranscriptionDialog(
-            t, showStats = state.liveStats, onCancel = onCancelTranscription,
+            t, onCancel = onCancelTranscription,
             onClose = { if (t.running) showRun = false else onDismissTranscription() },
             onSave = onSaveTranscript, onFormat = onTranscriptFormat,
             onSaveReviewedCopy = onSaveReviewedCopy
@@ -522,16 +367,15 @@ internal fun ScribScreen(
     }
     recording?.takeIf { !it.finishing }?.let { r ->
         LiveRecordingScreen(
-            r, state.remoteHost, onPause = onPauseRecording, onRename = onRenameRecording,
+            r, onPause = onPauseRecording, onRename = onRenameRecording,
             onSave = onStopRecording, onDiscard = onCancelRecording
         )
     }
     deleteTarget?.let { target ->
-        val context = LocalContext.current
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.delete_model_q)) },
-            text = { Text(sherpaPlugin?.displayNameFor(context, target) ?: target.removePrefix(ModelManager.EXTERNAL_PREFIX)) },
+            text = { Text(target.removePrefix(ModelManager.EXTERNAL_PREFIX)) },
             confirmButton = { TactileTextButton(onClick = { onDelete(target); deleteTarget = null }) { Text(stringResource(R.string.action_delete)) } },
             dismissButton = { TactileTextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
@@ -583,11 +427,10 @@ private fun FileTab(
     state: ScribUiState,
     actions: Actions,
     onOpenTab: (ScribTab) -> Unit,
-    onPick: () -> Unit,
-    onClean: (() -> Unit)?
+    onPick: () -> Unit
 ) {
-    if (state.firstRun && onClean == null) {
-        SingleCardColumn { NudgeCard(state, actions, onOpenSettings = { onOpenTab(ScribTab.Settings) }) }
+    if (state.firstRun) {
+        SingleCardColumn { NudgeCard(state, actions) }
         return
     }
     val cs = MaterialTheme.colorScheme
@@ -596,301 +439,12 @@ private fun FileTab(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (state.firstRun) {
-            NudgeCard(state, actions, onOpenSettings = { onOpenTab(ScribTab.Settings) })
-        } else {
-            TranscribeFileButton(stringResource(R.string.transcribe_audio_file), "scrib/transcribe/pick_file", onPick)
-        }
+        TranscribeFileButton(stringResource(R.string.transcribe_audio_file), "scrib/transcribe/pick_file", onPick)
         Text(
             stringResource(R.string.transcribe_background_hint),
             fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
             lineHeight = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
-        if (onClean != null) {
-            Spacer(Modifier.height(18.dp))
-            TranscribeFileButton(stringResource(R.string.denoise_clean_audio), "scrib/denoise/pick_file", onClean)
-            Text(
-                stringResource(R.string.denoise_export_format),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun KeyboardTab(
-    settings: KeyboardLayoutSettings,
-    onConfigureKeyboardLayouts: (Boolean, List<String>, List<String>) -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    var newKey by remember { mutableStateOf("") }
-    var editingKey by remember { mutableStateOf<String?>(null) }
-    var editText by remember { mutableStateOf("") }
-    val selectedKeys = settings.options.filter { it.selected }.map { it.key }
-    val customKeys = settings.customKeys
-    fun addCustomKey(value: String): Boolean {
-        val cleaned = value.replace("\r", "").replace("\n", "")
-        if (cleaned.isEmpty() || cleaned in customKeys || customKeys.size >= KeyboardLayouts.MAX_CUSTOM_KEYS) {
-            return false
-        }
-        onConfigureKeyboardLayouts(
-            settings.enabled,
-            selectedKeys,
-            listOf(cleaned.take(KeyboardLayouts.MAX_CUSTOM_KEY_LENGTH)) + customKeys
-        )
-        return true
-    }
-    fun addNewKey() {
-        if (addCustomKey(newKey)) {
-            newKey = ""
-        }
-    }
-    fun renameCustomKey(from: String, to: String) {
-        val value = to.replace("\r", "").replace("\n", "").take(KeyboardLayouts.MAX_CUSTOM_KEY_LENGTH)
-        if (value.isEmpty() || (value in customKeys && value != from)) {
-            return
-        }
-        onConfigureKeyboardLayouts(settings.enabled, selectedKeys, customKeys.map { if (it == from) value else it })
-        editingKey = null
-    }
-    fun moveCustomKey(key: String, delta: Int) {
-        val index = customKeys.indexOf(key)
-        val to = index + delta
-        if (index < 0 || to !in customKeys.indices) {
-            return
-        }
-        onConfigureKeyboardLayouts(
-            settings.enabled,
-            selectedKeys,
-            customKeys.toMutableList().also { Collections.swap(it, index, to) }
-        )
-    }
-    val canAdd = newKey.isNotEmpty() && newKey !in customKeys &&
-        customKeys.size < KeyboardLayouts.MAX_CUSTOM_KEYS
-    val canAddSpace = KeyboardLayouts.SPACE_KEY !in customKeys &&
-        customKeys.size < KeyboardLayouts.MAX_CUSTOM_KEYS
-    val canAddEnter = KeyboardLayouts.ENTER_KEY !in customKeys &&
-        customKeys.size < KeyboardLayouts.MAX_CUSTOM_KEYS
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.ime_layout_buttons_show),
-                    modifier = Modifier.weight(1f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface
-                )
-                TactileSwitch(
-                    checked = settings.enabled,
-                    onCheckedChange = { onConfigureKeyboardLayouts(it, selectedKeys, customKeys) }
-                )
-            }
-        }
-        item {
-            Column {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.ime_layout_buttons_hint),
-                    fontSize = 12.5.sp,
-                    color = cs.onSurfaceVariant,
-                    lineHeight = 17.sp
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-        if (settings.options.isEmpty()) {
-            item {
-                Text(
-                    stringResource(R.string.ime_layout_buttons_empty),
-                    fontSize = 13.sp,
-                    color = cs.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
-            }
-        } else {
-            items(settings.options, key = { it.key }) { option ->
-                val selected = selectedKeys.contains(option.key)
-                val detail = buildString {
-                    append(option.imeLabel)
-                    if (option.languageTag.isNotBlank()) {
-                        append(" · ")
-                        append(option.languageTag)
-                    }
-                }
-                Surface(
-                    color = if (selected) cs.primaryContainer else cs.surface,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .selectable(
-                            selected = selected,
-                            role = Role.Checkbox,
-                            onClick = {
-                                onConfigureKeyboardLayouts(
-                                    settings.enabled,
-                                    if (selected) selectedKeys - option.key else selectedKeys + option.key,
-                                    customKeys
-                                )
-                            }
-                        )
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (selected) "✓" else "",
-                            modifier = Modifier.width(22.dp),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.primary
-                        )
-                        Text(
-                            option.shortLabel,
-                            modifier = Modifier.width(48.dp),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (selected) cs.primary else cs.onSurfaceVariant
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                option.label,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                detail,
-                                fontSize = 11.5.sp,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (selected) {
-                            Text(
-                                (selectedKeys.indexOf(option.key) + 1).toString(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = cs.primary
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                Box(
-                    Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    TactileTextButton(
-                        onClick = { onConfigureKeyboardLayouts(settings.enabled, emptyList(), customKeys) },
-                        enabled = selectedKeys.isNotEmpty()
-                    ) {
-                        Text(stringResource(R.string.ime_layout_buttons_clear), fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-        item {
-            TactileOutlinedButton(
-                onClick = {
-                    runCatching {
-                        context.startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.ime_layout_buttons_open), fontSize = 12.sp)
-            }
-        }
-        item {
-            Column {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    stringResource(R.string.ime_custom_keys_title),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.ime_custom_keys_hint),
-                    fontSize = 12.5.sp,
-                    color = cs.onSurfaceVariant,
-                    lineHeight = 17.sp
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-        item {
-            AddKeyRow(
-                value = newKey,
-                onValueChange = {
-                    newKey = it.replace("\r", "").replace("\n", "")
-                        .take(KeyboardLayouts.MAX_CUSTOM_KEY_LENGTH)
-                },
-                enabled = canAdd,
-                spaceEnabled = canAddSpace,
-                enterEnabled = canAddEnter,
-                onAdd = { addNewKey() },
-                onAddSpace = { addCustomKey(KeyboardLayouts.SPACE_KEY) },
-                onAddEnter = { addCustomKey(KeyboardLayouts.ENTER_KEY) }
-            )
-        }
-        if (customKeys.isEmpty()) {
-            item {
-                Text(
-                    stringResource(R.string.ime_custom_keys_empty),
-                    fontSize = 13.sp,
-                    color = cs.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
-            }
-        } else {
-            items(customKeys, key = { it }) { key ->
-                val index = customKeys.indexOf(key)
-                val editing = editingKey == key
-                val cleaned = editText.replace("\r", "").replace("\n", "")
-                val confirmEnabled = cleaned.isNotEmpty() &&
-                    (cleaned == key || cleaned !in customKeys)
-                CustomKeyRow(
-                    key = key,
-                    editing = editing,
-                    editText = editText,
-                    onEditTextChange = {
-                        editText = it.replace("\r", "").replace("\n", "")
-                            .take(KeyboardLayouts.MAX_CUSTOM_KEY_LENGTH)
-                    },
-                    confirmEnabled = confirmEnabled,
-                    onConfirmEdit = { renameCustomKey(key, editText) },
-                    actionsEnabled = editingKey == null,
-                    canMoveUp = index > 0,
-                    canMoveDown = index >= 0 && index < customKeys.lastIndex,
-                    onStartEdit = { editingKey = key; editText = key },
-                    onCancelEdit = { editingKey = null },
-                    onMoveUp = { moveCustomKey(key, -1) },
-                    onMoveDown = { moveCustomKey(key, 1) },
-                    onDelete = {
-                        onConfigureKeyboardLayouts(settings.enabled, selectedKeys, customKeys - key)
-                        if (editingKey == key) {
-                            editingKey = null
-                        }
-                    },
-                    modifier = Modifier.animateItem()
-                )
-            }
-        }
     }
 }
 
@@ -904,10 +458,6 @@ private fun SettingsTab(
     customExpanded: Boolean,
     onToggleStandard: () -> Unit,
     onToggleCustom: () -> Unit,
-    sherpaPlugin: SherpaPlugin?,
-    endpointPlugin: EndpointPlugin?,
-    onEndpointChanged: () -> Unit,
-    onImportSherpa: (String, String, List<String>?, Map<String, Uri>, (Throwable?) -> Unit) -> Unit,
     onPickLanguage: () -> Unit,
     onAddCustom: () -> Unit,
     onImportBin: () -> Unit,
@@ -930,7 +480,7 @@ private fun SettingsTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
     ) {
         if (page == SettingsPage.Main) {
-            if (state.firstRun) item { NudgeCard(state, actions, onOpenSettings = { onPage(SettingsPage.Models) }) }
+            if (state.firstRun) item { NudgeCard(state, actions) }
             item {
                 ServiceCard(
                     "◆", stringResource(R.string.heardnote_settings_transcription),
@@ -943,7 +493,7 @@ private fun SettingsTab(
                 }
             }
             item {
-                KeyboardToggleEntry(
+                ToggleEntry(
                     state.transcribeAfterStop, onTranscribeAfterStop,
                     R.string.transcribe_after_stop, R.string.transcribe_after_stop_sub,
                     glyph = "◉"
@@ -957,89 +507,69 @@ private fun SettingsTab(
                 ServiceCard("◆", stringResource(R.string.heardnote_settings_model), state.activeName ?: stringResource(R.string.no_active_model)) { onPage(SettingsPage.Models) }
             }
             item { DictionaryEntry(state.dictionaryEnabled, onOpenDictionary) }
-            if (BuildConfig.LOCAL_MODELS) item { SkipSilenceEntry(state, onSkipSilence) }
+            item { SkipSilenceEntry(state, onSkipSilence) }
         }
         if (page == SettingsPage.Models && !allModels) {
             // What the phone already has and what suits it; the full catalogue is one tap away.
-            val rows = (state.standard + state.custom + state.sherpaRows).filter {
+            val rows = (state.standard + state.custom).filter {
                 it.recommended || it.state != RowState.NotDownloaded || it.id == FirstModel.PARAKEET
             }
             items(rows, key = { "short:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-            if (BuildConfig.LOCAL_MODELS) item { LanguageEntry(onPickLanguage) }
+            item { LanguageEntry(onPickLanguage) }
             item {
                 ServiceCard("＋", stringResource(R.string.heardnote_all_models), stringResource(R.string.heardnote_all_models_sub)) { onAllModels(true) }
             }
             if (state.statusMsg.isNotEmpty()) item { StatusBox(state.statusMsg, state.statusError) }
         }
         if (page == SettingsPage.Models && allModels) {
-            if (BuildConfig.LOCAL_MODELS) {
-                item {
-                    Text(
-                        stringResource(R.string.models_explainer),
-                        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                        lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp)
-                    )
+            item {
+                Text(
+                    stringResource(R.string.models_explainer),
+                    fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
+                    lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp)
+                )
+            }
+            item { ModelCatalogFilters(modelFilter, onModelFilter) }
+            if (modelFilter == ModelCatalogFilter.All) {
+                item { StandardHeader(expanded = modelsExpanded, onToggle = onToggleStandard) }
+                if (modelsExpanded) {
+                    items(state.standard, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
                 }
-                item { ModelCatalogFilters(modelFilter, onModelFilter) }
-                if (modelFilter == ModelCatalogFilter.All) {
-                    item { StandardHeader(expanded = modelsExpanded, onToggle = onToggleStandard) }
-                    if (modelsExpanded) {
-                        items(state.standard, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
+            } else {
+                val matches = (state.standard + state.custom).filter(modelFilter::matches)
+                if (matches.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.catalog_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                        )
                     }
-                } else {
-                    val matches = (state.standard + state.custom + state.sherpaRows).filter(modelFilter::matches)
-                    if (matches.isEmpty()) {
+                }
+                items(matches, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
+            }
+            if (modelFilter == ModelCatalogFilter.All) {
+                item { CustomHeader(expanded = customExpanded, onToggle = onToggleCustom) }
+                if (customExpanded) {
+                    if (state.custom.isEmpty()) {
                         item {
                             Text(
-                                stringResource(R.string.catalog_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                stringResource(R.string.custom_empty),
+                                fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
+                                lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 4.dp)
                             )
                         }
-                    }
-                    items(matches, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-                }
-            }
-            if (sherpaPlugin != null && modelFilter == ModelCatalogFilter.All) {
-                item {
-                    sherpaPlugin.SettingsBlocks(
-                        rows = state.sherpaRows,
-                        busy = state.sherpaBusy,
-                        onUse = actions.onUse,
-                        onDelete = actions.onDelete,
-                        onTogglePinned = actions.onTogglePinned,
-                        onRequestDelete = onRequestDelete,
-                        onImportSherpa = onImportSherpa
-                    )
-                }
-            }
-            if (endpointPlugin != null) {
-                item { endpointPlugin.SettingsBlocks(onChanged = onEndpointChanged) }
-            }
-            if (BuildConfig.LOCAL_MODELS) {
-                if (modelFilter == ModelCatalogFilter.All) {
-                    item { CustomHeader(expanded = customExpanded, onToggle = onToggleCustom) }
-                    if (customExpanded) {
-                        if (state.custom.isEmpty()) {
-                            item {
-                                Text(
-                                    stringResource(R.string.custom_empty),
-                                    fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                                    lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 4.dp)
-                                )
-                            }
-                        } else {
-                            items(state.custom, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-                        }
+                    } else {
+                        items(state.custom, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
                     }
                 }
-                item {
-                    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AddButton("+", stringResource(R.string.add_from_hf), onAddCustom)
-                        AddButton("↥", stringResource(R.string.import_bin), onImportBin)
-                        AddButton("↧", stringResource(R.string.import_external), onImportExternal)
-                    }
+            }
+            item {
+                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AddButton("+", stringResource(R.string.add_from_hf), onAddCustom)
+                    AddButton("↥", stringResource(R.string.import_bin), onImportBin)
+                    AddButton("↧", stringResource(R.string.import_external), onImportExternal)
                 }
             }
             if (state.statusMsg.isNotEmpty()) {
@@ -1163,19 +693,11 @@ private fun ServiceCard(
 }
 
 @Composable
-private fun BottomBar(selected: ScribTab, floating: Boolean, tabs: List<ScribTab>, onSelect: (ScribTab) -> Unit) {
+private fun BottomBar(selected: ScribTab, tabs: List<ScribTab>, onSelect: (ScribTab) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column {
-        Surface(
-            color = cs.surfaceContainer,
-            shape = if (floating) RoundedCornerShape(24.dp) else RectangleShape,
-            shadowElevation = if (floating) 3.dp else 0.dp,
-            modifier = if (floating) {
-                Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
-            } else Modifier,
-        ) {
-            Row(Modifier.fillMaxWidth()
-                .then(if (floating) Modifier else Modifier.navigationBarsPadding()).height(64.dp)) {
+        Surface(color = cs.surfaceContainer) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)) {
                 tabs.forEach { t ->
                     val on = t == selected
                     val select = withTapFeedback { onSelect(t) }
@@ -1275,7 +797,7 @@ private fun StatusCard(state: ScribUiState, onOpenSettings: (() -> Unit)? = null
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(cs.primary))
-                    Text(stringResource(if (BuildConfig.LOCAL_MODELS) R.string.active_model else R.string.active_endpoint), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, color = cs.onSurfaceVariant)
+                    Text(stringResource(R.string.active_model), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, color = cs.onSurfaceVariant)
                     Spacer(Modifier.weight(1f))
                     Text(state.activeName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (onSwitchModel != null) {
@@ -1283,11 +805,11 @@ private fun StatusCard(state: ScribUiState, onOpenSettings: (() -> Unit)? = null
                     }
                 }
             } else {
-                val coming = (state.standard + state.custom + state.sherpaRows).firstOrNull { it.state == RowState.Downloading }
-                Text(coming?.name ?: stringResource(if (BuildConfig.LOCAL_MODELS) R.string.no_active_model else R.string.no_active_endpoint), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                val coming = (state.standard + state.custom).firstOrNull { it.state == RowState.Downloading }
+                Text(coming?.name ?: stringResource(R.string.no_active_model), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
                 Text(
                     if (coming != null) stringResource(R.string.downloading_pct, coming.progress)
-                    else stringResource(if (BuildConfig.LOCAL_MODELS) R.string.heardnote_pick_model else R.string.pick_endpoint_hint),
+                    else stringResource(R.string.heardnote_pick_model),
                     fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 5.dp)
                 )
                 if (coming != null) LinearProgressIndicator({ coming.progress / 100f }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
@@ -1297,21 +819,19 @@ private fun StatusCard(state: ScribUiState, onOpenSettings: (() -> Unit)? = null
                     }
                 }
             }
-            PrivacyLine(cs.onSurfaceVariant, topBorder = true, remoteHost = state.remoteHost)
+            PrivacyLine(cs.onSurfaceVariant, topBorder = true)
         }
     }
 }
 
 @Composable
-private fun NudgeCard(state: ScribUiState, actions: Actions, onOpenSettings: (() -> Unit)? = null) {
+private fun NudgeCard(state: ScribUiState, actions: Actions) {
     val cs = MaterialTheme.colorScheme
     Surface(color = cs.primaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
             Text(stringResource(R.string.setup_transcription), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = cs.onPrimaryContainer)
             Text(
-                stringResource(
-                    if (BuildConfig.LOCAL_MODELS) R.string.heardnote_nudge else R.string.nudge_remote_body
-                ),
+                stringResource(R.string.heardnote_nudge),
                 fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = cs.onPrimaryContainer, lineHeight = 20.sp,
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -1319,40 +839,30 @@ private fun NudgeCard(state: ScribUiState, actions: Actions, onOpenSettings: (()
                 state.statusMsg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer,
                 modifier = Modifier.padding(top = 8.dp)
             )
-            if (BuildConfig.LOCAL_MODELS) {
-                Surface(
-                    color = cs.primary, shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clickableRow(RoundedCornerShape(22.dp)) { actions.onChooseModel() }
-                ) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            stringResource(R.string.heardnote_choose_model),
-                            fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = cs.onPrimary
-                        )
-                    }
-                }
-            } else if (onOpenSettings != null) {
-                TactileTextButton(onClick = onOpenSettings, modifier = Modifier.padding(top = 8.dp)) {
-                    Text(stringResource(R.string.nav_settings), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+            Surface(
+                color = cs.primary, shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clickableRow(RoundedCornerShape(22.dp)) { actions.onChooseModel() }
+            ) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(R.string.heardnote_choose_model),
+                        fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = cs.onPrimary
+                    )
                 }
             }
-            PrivacyLine(cs.onPrimaryContainer.copy(alpha = 0.9f), topBorder = false, remoteHost = null)
+            PrivacyLine(cs.onPrimaryContainer.copy(alpha = 0.9f), topBorder = false)
         }
     }
 }
 
 @Composable
-private fun PrivacyLine(textColor: Color, topBorder: Boolean, remoteHost: String?) {
-    val text = when {
-        remoteHost != null -> stringResource(R.string.privacy_remote, remoteHost)
-        topBorder -> stringResource(R.string.privacy_full)
-        else -> stringResource(R.string.privacy_short)
-    }
+private fun PrivacyLine(textColor: Color, topBorder: Boolean) {
+    val text = stringResource(if (topBorder) R.string.privacy_full else R.string.privacy_short)
     Row(
         Modifier.fillMaxWidth().padding(top = if (topBorder) 13.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(if (remoteHost != null) "☁️" else "🔒", fontSize = 14.sp)
+        Text("🔒", fontSize = 14.sp)
         Text(
             text,
             fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = textColor, lineHeight = 17.sp
@@ -1426,13 +936,6 @@ internal fun Chevron(expanded: Boolean, color: Color) {
 }
 
 @Composable
-private fun Chip(text: String, bg: Color, fg: Color, onClick: () -> Unit) {
-    Surface(color = bg, shape = RoundedCornerShape(20.dp), modifier = Modifier.clickableRow(RoundedCornerShape(20.dp), onClick)) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = fg, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
-    }
-}
-
-@Composable
 private fun AddButton(glyph: String, label: String, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -1492,30 +995,12 @@ private fun RangeDialog(
     uri: Uri,
     fileName: String?,
     canTranscribe: Boolean,
-    canDenoise: Boolean,
-    denoiseByDefault: Boolean,
-    cleanOnly: Boolean = false,
-    onCleanExternal: ((AudioRange?) -> Unit)? = null,
     onDismiss: () -> Unit,
-    onTranscribeRange: (AudioRange, Boolean) -> Unit,
-    onTranscribeWhole: (Boolean) -> Unit
+    onTranscribe: (AudioRange?) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     var probing by remember { mutableStateOf(true) }
-    var chooseClean by rememberSaveable(uri) { mutableStateOf(onCleanExternal != null && !canTranscribe) }
-    val cleaning = cleanOnly || (onCleanExternal != null && chooseClean)
-    val enabled = cleaning || canTranscribe
-    var denoise by rememberSaveable(uri) { mutableStateOf(denoiseByDefault) }
-    fun submit(range: AudioRange?) {
-        if (cleaning && onCleanExternal != null) {
-            onCleanExternal(range)
-        } else if (range == null) {
-            onTranscribeWhole(canDenoise && denoise)
-        } else {
-            onTranscribeRange(range, canDenoise && denoise)
-        }
-    }
     var durationMs by remember { mutableStateOf<Long?>(null) }
     var bounds by remember { mutableStateOf(0L to 0L) }
     var startText by remember { mutableStateOf("") }
@@ -1557,43 +1042,14 @@ private fun RangeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(
-                when {
-                    onCleanExternal != null -> R.string.external_file_action_title
-                    cleanOnly -> R.string.denoise_clean_audio
-                    else -> R.string.transcribe_audio_file
-                }
-            ))
-        },
+        title = { Text(stringResource(R.string.transcribe_audio_file)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (!fileName.isNullOrBlank()) {
                     Text(fileName, maxLines = 2, overflow = TextOverflow.Ellipsis, color = cs.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                 }
-                if (onCleanExternal != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !chooseClean, onClick = { chooseClean = false },
-                            label = { Text(stringResource(R.string.external_file_transcribe)) },
-                            modifier = Modifier.weight(1f).testTag("scrib/external/transcribe")
-                        )
-                        FilterChip(
-                            selected = chooseClean, onClick = { chooseClean = true },
-                            label = { Text(stringResource(R.string.denoise_clean_audio)) },
-                            modifier = Modifier.weight(1f).testTag("scrib/external/clean")
-                        )
-                    }
-                }
-                if (cleaning) {
-                    Text(
-                        stringResource(R.string.denoise_export_format),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
-                }
-                if (!enabled) {
+                if (!canTranscribe) {
                     Text(
                         stringResource(R.string.external_file_needs_model),
                         style = MaterialTheme.typography.bodySmall,
@@ -1643,39 +1099,24 @@ private fun RangeDialog(
                         modifier = Modifier.weight(1f).testTag("scrib/range/end")
                     )
                 }
-                if (canDenoise && !cleaning) {
-                    val tap = tapFeedback()
-                    Row(
-                        Modifier.fillMaxWidth().toggleable(
-                            value = denoise,
-                            role = Role.Checkbox,
-                            onValueChange = { tap(); denoise = it }
-                        ).testTag("scrib/range/denoise").padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Checkbox(checked = denoise, onCheckedChange = null)
-                        Text(stringResource(R.string.file_denoise))
-                    }
-                }
             }
         },
         confirmButton = {
             TactileTextButton(
-                enabled = enabled && bounds.first < bounds.second,
-                onClick = { submit(AudioRange(bounds.first, bounds.second)) },
-                modifier = Modifier.fillMaxWidth().testTag(if (cleaning) "scrib/range/clean_range" else "scrib/range/transcribe_range")
+                enabled = canTranscribe && bounds.first < bounds.second,
+                onClick = { onTranscribe(AudioRange(bounds.first, bounds.second)) },
+                modifier = Modifier.fillMaxWidth().testTag("scrib/range/transcribe_range")
             ) {
-                Text(stringResource(if (cleaning) R.string.denoise_clean_range else R.string.range_transcribe_button))
+                Text(stringResource(R.string.range_transcribe_button))
             }
         },
         dismissButton = {
             TactileTextButton(
-                enabled = enabled,
-                onClick = { submit(null) },
-                modifier = Modifier.fillMaxWidth().testTag(if (cleaning) "scrib/range/clean_all" else "scrib/range/transcribe_all")
+                enabled = canTranscribe,
+                onClick = { onTranscribe(null) },
+                modifier = Modifier.fillMaxWidth().testTag("scrib/range/transcribe_all")
             ) {
-                Text(stringResource(if (cleaning) R.string.denoise_clean_whole else R.string.range_whole_button))
+                Text(stringResource(R.string.range_whole_button))
             }
         }
     )
@@ -1721,7 +1162,6 @@ private fun transcriptMimeType(format: TranscriptFormat): String =
 @Composable
 private fun TranscriptionDialog(
     t: TranscribeUi,
-    showStats: Boolean,
     onCancel: () -> Unit,
     onClose: () -> Unit,
     onSave: (Uri) -> Unit,
@@ -1795,9 +1235,9 @@ private fun TranscriptionDialog(
                         }
                     }
                 }
-                if (t.error == null && (t.running || showStats && t.metrics.hasData)) {
+                if (t.error == null && t.running) {
                     Spacer(Modifier.height(12.dp))
-                    TranscriptionStats(t, showStats)
+                    RunClock(t)
                 }
                 if (hasText) {
                     Spacer(Modifier.height(12.dp))
@@ -1949,20 +1389,6 @@ private fun HistoryEntryDialog(
     )
 }
 
-@Composable
-internal fun memoryText(megabytes: Int): String =
-    if (megabytes >= 1024) {
-        stringResource(R.string.transcribe_stats_gb, megabytes / 1024f)
-    } else {
-        stringResource(R.string.transcribe_stats_mb, megabytes)
-    }
-
-@Composable
-private fun memoryOrDash(megabytes: Int): String = if (megabytes > 0) memoryText(megabytes) else "—"
-
-private fun rtfText(metrics: TranscriptionMetrics): String =
-    metrics.rtf?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "—"
-
 // The engine only starts reporting once decoding is done and the model is loaded, so the bar spins
 // until then rather than sitting at a misleading zero. The line underneath doubles as the promise
 // that walking away is safe — the run keeps going in the notification.
@@ -2087,7 +1513,7 @@ private fun SkipSilenceEntry(state: ScribUiState, onToggle: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun KeyboardToggleEntry(enabled: Boolean, onToggle: (Boolean) -> Unit, title: Int, subtitle: Int, glyph: String = "🎙️") {
+private fun ToggleEntry(enabled: Boolean, onToggle: (Boolean) -> Unit, title: Int, subtitle: Int, glyph: String = "🎙️") {
     val cs = MaterialTheme.colorScheme
     Surface(
         color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
@@ -2141,383 +1567,6 @@ private fun DictionaryEntry(enabled: Boolean, onClick: () -> Unit) {
             Spacer(Modifier.width(16.dp))
             Text("›", fontSize = 22.sp, color = cs.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-internal fun BenchmarkRunCard(run: BenchmarkRun, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        run.modelName ?: "—",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        run.fileName,
-                        fontSize = 11.sp,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    benchmarkTimestamp(run.timestampMs),
-                    fontSize = 10.sp,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BenchmarkMetric(
-                    stringResource(R.string.benchmark_column_rtf),
-                    rtfText(run.metrics),
-                    Modifier.weight(1f)
-                )
-                BenchmarkMetric(
-                    stringResource(R.string.benchmark_column_load),
-                    elapsed(run.metrics.modelLoadMs),
-                    Modifier.weight(1f)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BenchmarkMetric(
-                    stringResource(R.string.benchmark_column_model_pss),
-                    memoryOrDash(run.metrics.modelPssMb),
-                    Modifier.weight(1f)
-                )
-                BenchmarkMetric(
-                    stringResource(R.string.benchmark_column_peak),
-                    memoryOrDash(run.metrics.peakPssMb),
-                    Modifier.weight(1f)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BenchmarkMetric(
-                    stringResource(R.string.benchmark_column_model_delta),
-                    memoryOrDash(run.metrics.modelMemoryDeltaMb),
-                    Modifier.weight(1f)
-                )
-                BenchmarkMetric(
-                    stringResource(R.string.benchmark_column_free),
-                    memoryOrDash(run.metrics.freeRamMb),
-                    Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-private fun benchmarkTimestamp(timestampMs: Long): String {
-    val date = Date(timestampMs)
-    return if (DateUtils.isToday(timestampMs)) {
-        DateFormat.getTimeInstance(DateFormat.SHORT).format(date)
-    } else {
-        DateFormat.getDateInstance(DateFormat.SHORT).format(date)
-    }
-}
-
-@Composable
-private fun BenchmarkMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surface,
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier
-    ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(
-                label,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                value,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-// Every custom key occupies this height whether it is being read or edited, so switching one to
-// an edit field never resizes the row the list has already placed.
-private val ROW_HEIGHT = 56.dp
-
-// The same white row the keys live in, only empty and adding rather than holding one: a new key
-// is typed and confirmed in one place, in the same shape as what is being edited.
-@Composable
-private fun AddKeyRow(
-    value: String,
-    onValueChange: (String) -> Unit,
-    enabled: Boolean,
-    spaceEnabled: Boolean,
-    enterEnabled: Boolean,
-    onAdd: () -> Unit,
-    onAddSpace: () -> Unit,
-    onAddEnter: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surface,
-        shape = RoundedCornerShape(14.dp),
-        // The same bottom spacing every key row keeps below itself, so it sits in line with them.
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).height(ROW_HEIGHT)
-    ) {
-        Row(
-            Modifier.padding(start = 8.dp, end = 4.dp).fillMaxHeight(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            KeyField(
-                value = value,
-                onValueChange = onValueChange,
-                hint = stringResource(R.string.ime_custom_keys_add_hint),
-                modifier = Modifier.weight(1f),
-                onDone = onAdd
-            )
-            Spacer(Modifier.width(2.dp))
-            KeyActionButton(
-                icon = R.drawable.ic_add,
-                description = stringResource(R.string.ime_custom_keys_add),
-                tint = cs.primary,
-                enabled = enabled,
-                onClick = onAdd
-            )
-            Spacer(Modifier.width(2.dp))
-            KeyWordButton(
-                label = stringResource(R.string.ime_custom_key_space_name),
-                enabled = spaceEnabled,
-                onClick = onAddSpace
-            )
-            Spacer(Modifier.width(2.dp))
-            KeyWordButton(
-                label = stringResource(R.string.ime_custom_key_enter_name),
-                enabled = enterEnabled,
-                onClick = onAddEnter
-            )
-        }
-    }
-}
-
-// The field of an edit or an add row: one height, one alignment, no decoration box of its own.
-@Composable
-private fun KeyField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    hint: String,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(cs.surfaceContainerHighest)
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface
-            ),
-            cursorBrush = SolidColor(cs.primary),
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone() })
-        )
-        if (value.isEmpty()) {
-            Text(
-                hint,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Normal,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-// One key per row: the text on the left, order and edit actions on the right.
-
-@Composable
-private fun CustomKeyRow(
-    key: String,
-    editing: Boolean,
-    editText: String,
-    onEditTextChange: (String) -> Unit,
-    confirmEnabled: Boolean,
-    onConfirmEdit: () -> Unit,
-    actionsEnabled: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onStartEdit: () -> Unit,
-    onCancelEdit: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val cs = MaterialTheme.colorScheme
-    val labelRes = KeyboardLayouts.labelRes(key)
-    val label = labelRes?.let { stringResource(it) } ?: key
-    Surface(
-        color = cs.surface,
-        shape = RoundedCornerShape(14.dp),
-        // Both states measure the same: an edit field that grows on focus makes the row jump.
-        modifier = modifier.fillMaxWidth().padding(bottom = 8.dp).height(ROW_HEIGHT)
-    ) {
-        if (editing) {
-                // The same left inset as the text of a plain row, and the same right inset as its
-                // last action, so swapping states moves nothing.
-                Row(
-                    Modifier.padding(start = 8.dp, end = 4.dp).fillMaxHeight(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    KeyField(
-                        value = editText,
-                        onValueChange = onEditTextChange,
-                        hint = key,
-                        modifier = Modifier.weight(1f),
-                        onDone = onConfirmEdit
-                    )
-                    Spacer(Modifier.width(2.dp))
-                KeyActionButton(
-                    icon = R.drawable.ic_check,
-                    description = stringResource(R.string.action_save),
-                    tint = cs.primary,
-                    enabled = confirmEnabled,
-                    onClick = onConfirmEdit
-                )
-                KeyActionButton(
-                    icon = R.drawable.ic_close,
-                    description = stringResource(R.string.action_cancel),
-                    enabled = true,
-                    onClick = onCancelEdit
-                )
-            }
-        } else {
-            Row(
-                Modifier.padding(start = 14.dp, end = 4.dp).fillMaxHeight(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    label,
-                    modifier = Modifier.weight(1f),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                KeyActionButton(
-                    icon = R.drawable.ic_chevron_up,
-                    description = stringResource(R.string.ime_custom_keys_move_up, label),
-                    enabled = actionsEnabled && canMoveUp,
-                    onClick = onMoveUp
-                )
-                KeyActionButton(
-                    icon = R.drawable.ic_chevron_down,
-                    description = stringResource(R.string.ime_custom_keys_move_down, label),
-                    enabled = actionsEnabled && canMoveDown,
-                    onClick = onMoveDown
-                )
-                if (labelRes == null) {
-                    KeyActionButton(
-                        icon = R.drawable.ic_edit,
-                        description = stringResource(R.string.ime_custom_keys_edit, label),
-                        enabled = actionsEnabled,
-                        onClick = onStartEdit
-                    )
-                }
-                KeyActionButton(
-                    icon = R.drawable.ic_close,
-                    description = stringResource(R.string.ime_custom_keys_delete, label),
-                    enabled = actionsEnabled,
-                    onClick = onDelete
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyActionButton(
-    icon: Int,
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
-) {
-    TactileIconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(40.dp)
-    ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(22.dp)
-        )
-    }
-}
-
-// The word-labelled sibling of KeyActionButton for the two special keys: their labels are words,
-// so the button widens to hold them instead of clipping like a fixed icon slot would.
-@Composable
-private fun KeyWordButton(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(enabled = enabled, onClick = withTapFeedback(onClick))
-            .padding(horizontal = 8.dp, vertical = 12.dp)
-    ) {
-        Text(
-            label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-                .copy(alpha = if (enabled) 1f else 0.38f)
-        )
     }
 }
 

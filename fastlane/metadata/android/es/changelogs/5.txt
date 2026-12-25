@@ -1,1 +1,0 @@
-• Corregido el cierre inesperado al interrumpir la transcripción durante la decodificación del audio

@@ -1,1 +1,0 @@
-• Naprawiono zatrzymywanie się transkrypcji długich nagrań po dwudziestu minutach

@@ -55,7 +55,6 @@ import kotlin.math.sqrt
 @Composable
 internal fun LiveRecordingScreen(
     recording: RecordingUi,
-    remoteHost: String?,
     onPause: (Boolean) -> Unit,
     onRename: (String) -> Unit,
     onSave: () -> Unit,
@@ -107,7 +106,6 @@ internal fun LiveRecordingScreen(
                     } else {
                         Text(
                             when {
-                                remoteHost != null -> stringResource(R.string.record_hint_remote, remoteHost)
                                 recording.transcribing -> stringResource(R.string.heardnote_live_hint)
                                 else -> stringResource(R.string.heardnote_later_hint)
                             },

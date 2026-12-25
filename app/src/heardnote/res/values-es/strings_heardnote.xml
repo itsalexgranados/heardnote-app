@@ -29,7 +29,7 @@
     <string name="heardnote_paused">En pausa</string>
     <string name="heardnote_resume">Continuar</string>
     <string name="heardnote_live_hint">El texto aparecerá aquí mientras hablas.</string>
-    <string name="heardnote_later_hint">El audio se está guardando. El texto se podrá transcribir después.</string>
+    <string name="heardnote_later_hint">El audio se está guardando. Podrás transcribirlo después.</string>
     <string name="heardnote_discard">Descartar</string>
     <string name="heardnote_discard_title">¿Descartar esta grabación?</string>
     <string name="heardnote_discard_message">Se perderá lo grabado hasta ahora.</string>
@@ -106,7 +106,7 @@
     <string name="heardnote_why_base_english">Descarga pequeña, solo para inglés.</string>
     <string name="heardnote_why_tiny">El más pequeño. Comete más errores.</string>
     <string name="heardnote_mic_title">Permite que Heardnote grabe</string>
-    <string name="heardnote_mic_message">Android te pedirá el micrófono, que solo se usa mientras grabas o dictas.</string>
+    <string name="heardnote_mic_message">Android te pedirá el micrófono, que solo se usa mientras grabas.</string>
     <string name="heardnote_folder_title">Elegir carpeta de grabaciones</string>
     <string name="heardnote_folder_private">Dentro de la app</string>
     <string name="heardnote_folder_existing">¿Ya tienes grabaciones? Elige su carpeta</string>
@@ -115,7 +115,7 @@
     <string name="heardnote_folder_denied">Sin ese acceso no se pueden guardar grabaciones en esa carpeta. Se sigue usando la anterior.</string>
     <string name="heardnote_folder_unsupported">Elige una carpeta del almacenamiento de este teléfono</string>
     <string name="heardnote_settings_transcription">Opciones de transcripción</string>
-    <string name="heardnote_settings_transcription_sub">Modelo de voz, sustitución de palabras y silencios</string>
+    <string name="heardnote_settings_transcription_sub">Modelo de voz, sustituciones de palabras y partes en silencio</string>
     <string name="heardnote_silence_title">No transcribir las partes en silencio</string>
     <string name="heardnote_silence_sub">Las grabaciones con pausas largas se transcriben antes. El audio se conserva entero, pero alguna voz muy baja puede quedarse fuera del texto. Descarga 1 MB la primera vez.</string>
     <string name="heardnote_silence_unsupported">No disponible con el modelo de voz actual</string>

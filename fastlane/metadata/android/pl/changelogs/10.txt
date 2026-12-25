@@ -1,6 +1,0 @@
-• Dodano import i eksport słownika
-• Dodano zwijane sekcje modeli
-• Dodano wyświetlanie aktywnego modelu w klawiaturze głosowej
-• Dodano obsługę modeli Parakeet
-• Dodano zachowywanie gotowej transkrypcji po zamknięciu procesu
-• Naprawiono ucinanie końcowych słów przez zatrzymanie

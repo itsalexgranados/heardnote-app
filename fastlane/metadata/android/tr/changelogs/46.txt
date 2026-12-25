@@ -1,2 +1,0 @@
-• Kayıt sırasında medya oynatmayı duraklatma seçeneği eklendi.
-• Klavye transkripsiyonu tamamlandığında son dikte edilen metni seçme seçeneği eklendi.

@@ -20,3 +20,4 @@
 - Shares the audio or the text, and changes the playback speed.
 - Has far fewer settings, with the full list of models one tap away.
 - Lets you pause and resume a recording.
+- Is available in English and Spanish.

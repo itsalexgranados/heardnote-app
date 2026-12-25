@@ -48,14 +48,11 @@ internal object ModelDownloads {
         )
     }
 
-    fun vad(context: Context, sherpa: Boolean) {
+    fun vad(context: Context) {
         val app = context.applicationContext
         start(
             app, VAD, Transfer(null), null,
-            transfer = { report, cancelled ->
-                if (sherpa) ModelManager.downloadSherpaVad(app, report, cancelled)
-                else ModelManager.downloadVad(app, report, cancelled)
-            },
+            transfer = { report, cancelled -> ModelManager.downloadVad(app, report, cancelled) },
             completed = { ModelManager.setSkipSilence(app, true); null },
             tick = { null },
             failure = { Status(app.getString(R.string.status_vad_failed), true) }

@@ -1,1 +1,0 @@
-• Corretto l'errore di lingua non supportata durante la dettatura di cifre sulla tastiera.

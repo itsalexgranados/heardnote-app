@@ -1,1 +1,0 @@
-• Correction des espaces manquants entre les segments de reconnaissance dans les résultats en direct.

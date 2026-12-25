@@ -24,7 +24,7 @@ fun interface SegmentTranscriber {
     ): TranscribedSegment
 }
 
-// Audio arriving live from another app. Whisper consumes a whole window at once, so the stream is
+// Audio arriving live. Whisper consumes a whole window at once, so the stream is
 // cut into utterances at pauses and each one is transcribed complete: the text only ever grows,
 // and no word is split the way a fixed-interval cut would split it.
 class AudioStream(
@@ -71,7 +71,6 @@ class AudioStream(
     private var closed: () -> Unit = {}
 
     // Read by the local result callback on the stream worker, after language resolution.
-    internal fun resultLanguage(): String? = language
 
     init {
         val rate = request?.sampleRate.let { if (it == null || it <= 0) SAMPLE_RATE else it }

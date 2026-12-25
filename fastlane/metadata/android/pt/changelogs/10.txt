@@ -1,6 +1,0 @@
-• Adicionadas a importação e a exportação do dicionário
-• Adicionadas seções de modelos recolhíveis
-• Adicionada a exibição do modelo ativo no teclado de voz
-• Adicionado o suporte a modelos Parakeet
-• Adicionada a preservação da transcrição concluída ao encerrar o processo
-• Corrigido o corte das palavras finais ao parar

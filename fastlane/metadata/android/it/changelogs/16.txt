@@ -1,1 +1,0 @@
-• Aggiunto interruttore per le metriche di prestazioni della trascrizione live

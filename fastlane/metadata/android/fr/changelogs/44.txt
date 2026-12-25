@@ -1,1 +1,0 @@
-• Correction des espaces manquants dans la boîte de dialogue de l’enregistrement terminé.

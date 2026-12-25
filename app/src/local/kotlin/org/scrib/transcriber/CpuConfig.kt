@@ -50,7 +50,6 @@ private class CpuInfo(private val lines: List<String>) {
         .sorted()
         .toList()
 
-
     // Every core close enough to the fastest one earns a thread: the library splits each matmul into
     // equal shares and waits for the last core to finish, so a core that keeps up is worth having
     // and one that lags holds up all the others. Keeping only the topmost bin would leave a CPU
