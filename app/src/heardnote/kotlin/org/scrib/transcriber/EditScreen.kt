@@ -456,7 +456,7 @@ private fun SentencePicker(
     }
 }
 
-private fun tenths(ms: Long): String = playbackClock(ms) +
+internal fun tenths(ms: Long): String = playbackClock(ms) +
     java.text.DecimalFormatSymbols.getInstance().decimalSeparator + (ms.coerceAtLeast(0L) / 100 % 10)
 
 private const val MIN_CUT_MS = 100L

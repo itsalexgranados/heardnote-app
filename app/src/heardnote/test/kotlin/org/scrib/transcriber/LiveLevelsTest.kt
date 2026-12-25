@@ -30,4 +30,23 @@ class LiveLevelsTest {
     fun onlyTheVisiblePartIsKept() {
         assertEquals(LIVE_LEVELS + 4, liveLevels(emptyList(), 0, 60_000, 0f).size)
     }
+
+    @Test
+    fun theWaveMovesEvenlyWhileTheRecordedTimeComesInSteps() {
+        var shown = 0.0
+        val steps = (1..600).map { frame ->
+            val time = frame * 16.7
+            val before = shown
+            shown = glide(shown, (time / 120).toInt() * 120.0, 16.7)
+            shown - before
+        }
+        // Every frame moves close to its own length: no stops and no jumps.
+        steps.forEach { assertEquals(16.7, it, 2.5) }
+        assertEquals(600 * 16.7, shown, 130.0)
+    }
+
+    @Test
+    fun aLongGapIsJumpedOver() {
+        assertEquals(60_000.0, glide(100.0, 60_000.0, 16.7), 0.0)
+    }
 }

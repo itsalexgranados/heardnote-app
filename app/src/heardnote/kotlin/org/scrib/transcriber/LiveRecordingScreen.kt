@@ -1,9 +1,6 @@
 package org.scrib.transcriber
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +25,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -42,12 +43,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 // A take in progress, over the whole app: the clock, the voice and the text as it comes. Only a
@@ -84,7 +84,8 @@ internal fun LiveRecordingScreen(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                playbackClock(recording.elapsedMs), fontSize = 56.sp, fontWeight = FontWeight.Light,
+                tenths(recording.elapsedMs), fontSize = 56.sp, fontWeight = FontWeight.Light,
+                style = TextStyle(fontFeatureSettings = "tnum"),
                 color = cs.onSurface, modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             Text(
@@ -95,7 +96,7 @@ internal fun LiveRecordingScreen(
             Spacer(Modifier.height(16.dp))
             ContentPanel(Modifier.weight(1f)) {
                 if (!textView) {
-                    LiveWave(recording.levels, recording.elapsedMs, recording.paused, Modifier.align(Alignment.Center))
+                    LiveWave(recording.levels, recording.elapsedMs, recording.paused)
                     return@ContentPanel
                 }
                 val scroll = rememberScrollState()
@@ -187,37 +188,47 @@ internal fun LiveRecordingScreen(
     }
 }
 
-// One bar for every tenth of a second, newest on the right; the square root lets ordinary speech
-// move them. The seconds travel with the bars, so that a silent take is still seen to advance.
+// One bar for every tenth of a second, running from edge to edge at the pace of the clock. Silence
+// is a row of grey dots that keeps moving, so a quiet take is still seen to be recording.
 @Composable
-private fun LiveWave(levels: List<Float>, elapsedMs: Long, paused: Boolean, modifier: Modifier) {
+private fun LiveWave(levels: List<Float>, elapsedMs: Long, paused: Boolean) {
     val cs = MaterialTheme.colorScheme
-    val color = if (paused) cs.outlineVariant else cs.primary
-    val now by animateFloatAsState(elapsedMs.toFloat(), tween(LIVE_LEVEL_MS * 3 / 2, easing = LinearEasing), label = "live wave")
-    val measurer = rememberTextMeasurer()
-    val clock = TextStyle(fontSize = 12.sp, color = cs.onSurfaceVariant)
-    Canvas(modifier.fillMaxWidth().padding(horizontal = 16.dp).height(220.dp).clipToBounds()) {
-        val step = size.width / LIVE_LEVELS
-        val labels = size.height >= 110.dp.toPx()
-        val middle = if (labels) center.y - 12.dp.toPx() else center.y
-        val newest = (elapsedMs / LIVE_LEVEL_MS).toInt() - 1
-        levels.forEachIndexed { i, level ->
-            val slot = newest - (levels.size - 1 - i)
-            if (slot < 0) return@forEachIndexed
-            val x = size.width - (now / LIVE_LEVEL_MS - slot - 0.5f) * step
-            val height = middle * sqrt(level.coerceIn(0f, 1f)) - step
-            val second = slot % (1000 / LIVE_LEVEL_MS) == 0
-            val half = height.coerceAtLeast(if (second) 6.dp.toPx() else 1f)
-            drawLine(
-                if (height < 2.dp.toPx() && !second) cs.outline else color,
-                Offset(x, middle - half), Offset(x, middle + half), strokeWidth = step * 0.55f, cap = StrokeCap.Round
-            )
-            if (second && labels) {
-                val text = measurer.measure(playbackClock(slot.toLong() * LIVE_LEVEL_MS), clock)
-                drawText(text, topLeft = Offset(x - text.size.width / 2f, size.height - text.size.height))
-            }
+    val target by rememberUpdatedState((elapsedMs - LIVE_DELAY_MS).toDouble())
+    var shown by remember { mutableDoubleStateOf(target) }
+    LaunchedEffect(paused) {
+        if (paused) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) withFrameNanos { frame ->
+            shown = glide(shown, target, (frame - last) / 1_000_000.0)
+            last = frame
         }
     }
+    Canvas(Modifier.fillMaxSize().clipToBounds().testTag("heardnote/live-wave")) {
+        val pitch = 12.dp.toPx()
+        val tallest = minOf(size.height * 0.4f, 110.dp.toPx())
+        val shortest = 2.dp.toPx()
+        val newest = (elapsedMs / LIVE_LEVEL_MS).toInt() - 1
+        val right = Math.floorDiv(shown.toLong(), LIVE_LEVEL_MS.toLong()).toInt() + 1
+        for (slot in right downTo right - (size.width / pitch).toInt() - 2) {
+            val level = levels.getOrElse(levels.size - 1 - (newest - slot)) { 0f }
+            val half = sqrt(level.coerceIn(0f, 1f)) * tallest
+            val quiet = half < 5.dp.toPx()
+            val x = size.width - ((shown / LIVE_LEVEL_MS - slot - 0.5) * pitch).toFloat()
+            val reach = if (quiet) shortest else half
+            drawLine(
+                if (paused) cs.outlineVariant else if (quiet) cs.onSurfaceVariant else cs.primary,
+                Offset(x, center.y - reach), Offset(x, center.y + reach), pitch * 0.5f, StrokeCap.Round
+            )
+        }
+    }
+}
+
+// The recorded time comes in steps, as the microphone hands over its buffers. This advances with the
+// screen instead and only drifts towards the real figure, so that the wave never stutters.
+internal fun glide(shown: Double, target: Double, frameMs: Double): Double {
+    val next = shown + frameMs
+    val off = target - next
+    return if (abs(off) > LIVE_CATCH_UP_MS) target else next + off * (frameMs / LIVE_CATCH_UP_MS).coerceAtMost(1.0)
 }
 
 // A level for each tenth of a second recorded since the last look, none while paused.
@@ -227,5 +238,10 @@ internal fun liveLevels(levels: List<Float>, beforeMs: Long, nowMs: Long, level:
 }
 
 private const val LIVE_LEVEL_MS = 100
-internal const val LIVE_LEVELS = 48
+
+// Bars enter once their level is known.
+private const val LIVE_DELAY_MS = 250
+private const val LIVE_CATCH_UP_MS = 1000.0
+// Enough for a tablet on its side.
+internal const val LIVE_LEVELS = 128
 private const val LIVE_TEXT_CHARS = 4000
