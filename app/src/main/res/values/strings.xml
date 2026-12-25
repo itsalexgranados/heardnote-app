@@ -39,7 +39,7 @@
     <string name="keyboard_height_tall">Tall</string>
     <string name="keyboard_delete_words_title">Delete whole words</string>
     <string name="keyboard_delete_words_sub">Backspace removes the previous word instead of one character in regular text fields.</string>
-    <string name="keyboard_keep_open_title">Keep Scrib keyboard open</string>
+    <string name="keyboard_keep_open_title">Keep Grabadora keyboard open</string>
     <string name="keyboard_keep_open_sub">Stopping finishes transcription without switching back to the previous keyboard.</string>
     <string name="keyboard_select_final_title">Select final dictation</string>
     <string name="keyboard_select_final_sub">After stopping the voice keyboard, select only the text from the just-finished take when it has not been edited.</string>
@@ -110,7 +110,7 @@
     <string name="notif_transcribing">Transcribing</string>
     <string name="recording">Recording</string>
     <string name="record_hint">Speak into the microphone. The recording is transcribed on this phone and then discarded.</string>
-    <string name="record_hint_background">Recording and transcription continue when you switch apps. Stop from the notification or return to Scrib.</string>
+    <string name="record_hint_background">Recording and transcription continue when you switch apps. Stop from the notification or return to Grabadora.</string>
     <string name="record_hint_remote">Speak into the microphone. The recording is uploaded to %1$s, transcribed there, and then discarded.</string>
     <string name="record_name">Recording %1$s</string>
     <string name="record_denied">Microphone access is needed to record.</string>
@@ -130,7 +130,7 @@
     <string name="ime_stats_sub">Sessions, words and time spent dictating. Off — nothing is collected.</string>
     <string name="ime_stats_line">%1$d sessions · %2$d words · %3$s dictating</string>
 
-    <string name="ime_label">Scrib Voice</string>
+    <string name="ime_label">Grabadora Voice</string>
     <string name="ime_entry_title">Voice keyboard</string>
     <string name="ime_entry_sub">Dictate into any app</string>
     <string name="ime_ready">Tap the microphone to dictate.</string>
@@ -144,8 +144,8 @@
     <string name="ime_dictate_digits">Dictate digits</string>
     <string name="ime_digits_hint">Say one digit at a time</string>
     <string name="ime_digits_retry">Couldn’t read the number. Say one digit at a time.</string>
-    <string name="ime_needs_model">No speech model yet — open Scrib and download one.</string>
-    <string name="ime_needs_endpoint">No transcription endpoint yet — open Scrib and set one up.</string>
+    <string name="ime_needs_model">No speech model yet — open Grabadora and download one.</string>
+    <string name="ime_needs_endpoint">No transcription endpoint yet — open Grabadora and set one up.</string>
     <string name="ime_layout_buttons_title">Keyboard layout buttons</string>
     <string name="ime_layout_buttons_show">Show layout buttons</string>
     <string name="ime_layout_buttons_hint">Choose enabled keyboard layouts. Their order is the order of the buttons. Turn this off to keep one generic keyboard button.</string>
@@ -211,7 +211,7 @@
     <string name="delete_model_q">Delete model?</string>
 
     <string name="lang_entry_title">Find a model for your language</string>
-    <string name="lang_entry_sub">Pick a language — Scrib downloads the right model</string>
+    <string name="lang_entry_sub">Pick a language — Grabadora downloads the right model</string>
     <string name="your_language">Your language</string>
     <string name="lang_dialog_hint">One multilingual model covers ~99 languages — this picks a good size and downloads it.</string>
     <string name="lang_auto">Auto-detect</string>
@@ -338,7 +338,7 @@
     <string name="preview_video_frame">Video preview frame</string>
     <string name="external_file_action_title">Open audio or video</string>
     <string name="external_file_transcribe">Transcribe</string>
-    <string name="external_file_needs_model">Choose a transcription model in Scrib before processing this file.</string>
+    <string name="external_file_needs_model">Choose a transcription model in Grabadora before processing this file.</string>
     <string name="file_denoise">Reduce background noise (GTCRN)</string>
     <string name="file_denoise_default">Reduce noise by default</string>
     <string name="denoise_clean_audio">Clean audio</string>

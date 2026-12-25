@@ -70,6 +70,17 @@ object TranscriptionRun {
         range: AudioRange? = null
     ): Boolean = startInternal(context, uri, name, source, { onFinished() }, persistTranscript = true, allowBatch = false, range = range)
 
+    // Transcribes a recording already in the history, and keeps the text in that same entry.
+    fun startRecording(context: Context, entry: TranscriptHistory.Entry): Boolean {
+        val audio = RecordingLibrary.file(context, entry.audio) ?: return false
+        return startInternal(
+            context, Uri.fromFile(audio), entry.title ?: entry.fileName, source = null, onFinished = {},
+            persistTranscript = true, allowBatch = false, historyId = entry.id
+        )
+    }
+
+    internal fun historyChanged() = _historyUpdates.update { it + 1 }
+
     fun startEphemeral(
         context: Context,
         uri: Uri,
@@ -141,7 +152,8 @@ object TranscriptionRun {
         batchTotal: Int = 0,
         batchId: Long = 0,
         range: AudioRange? = null,
-        denoise: Boolean = false
+        denoise: Boolean = false,
+        historyId: String? = null
     ): Boolean {
         val app = context.applicationContext
         val cancellation = CancellationToken()
@@ -164,6 +176,7 @@ object TranscriptionRun {
             batchIndex = batchIndex,
             batchTotal = batchTotal,
             range = range,
+            historyId = historyId,
             startedAtElapsedMs = SystemClock.elapsedRealtime(),
             usesEndpoint = BuildConfig.ENDPOINTS_ONLY || EndpointPlugins.plugin?.isActive(app) == true
         )
@@ -302,22 +315,28 @@ object TranscriptionRun {
                     } else {
                         val saved = if (persistTranscript && segments.isNotEmpty()) {
                             TranscriptStore.save(app, completed)
-                            TranscriptHistory.save(app, completed)
+                            val audio = if (historyId == null && source != null) RecordingLibrary.import(app, source) else null
+                            TranscriptHistory.save(app, completed.copy(audio = audio))
                         } else {
                             null
                         }
                         val published = synchronized(this@TranscriptionRun) {
                             !cancellation.isCancelled && _state.updateAndGet { current ->
-                                current?.let { completed.copy(format = it.format) }
+                                current?.let {
+                                    // With its audio kept, an import opens in the player like a recording.
+                                    completed.copy(format = it.format, historyId = saved?.takeIf { s -> s.audio != null }?.id)
+                                }
                             } != null
                         }
                         if (!published) {
                             if (persistTranscript) TranscriptStore.clear(app)
-                            saved?.let { TranscriptHistory.delete(app, it.id) }
+                            // A recording outlives a cancelled transcription of it.
+                            if (historyId == null) saved?.let { TranscriptHistory.delete(app, it.id) }
+                            if (saved != null) historyChanged()
                             _state.value = null
                             result = TranscriptionRunResult.CANCELLED
                         } else {
-                            if (saved != null) _historyUpdates.value += 1
+                            if (saved != null) historyChanged()
                             result = TranscriptionRunResult.SUCCESS
                             StateLog.log("run done: file=$name text=${text.take(120)}")
                             if (!ephemeral) {
@@ -406,7 +425,7 @@ object TranscriptionRun {
         if (keep) {
             TranscriptStore.save(context, result)
             TranscriptHistory.save(context, result)
-            _historyUpdates.value += 1
+            historyChanged()
         } else {
             TranscriptStore.clear(context)
         }

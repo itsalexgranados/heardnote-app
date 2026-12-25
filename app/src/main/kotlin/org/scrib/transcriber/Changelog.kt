@@ -15,7 +15,7 @@ object Changelog {
         val releases = mutableListOf<Release>()
         var version: String? = null
         var lines = mutableListOf<String>()
-        context.resources.openRawResource(R.raw.changelog).bufferedReader().useLines { all ->
+        context.resources.openRawResource(R.raw.grabadora_changelog).bufferedReader().useLines { all ->
             for (raw in all) {
                 val line = raw.trim()
                 when {

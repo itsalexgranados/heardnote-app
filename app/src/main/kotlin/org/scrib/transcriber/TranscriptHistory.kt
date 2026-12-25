@@ -15,17 +15,45 @@ object TranscriptHistory {
         val modelName: String?,
         val text: String,
         val segments: List<TranscriptSegment>,
-        val title: String? = null
+        val title: String? = null,
+        // The file in RecordingLibrary this text came from, when it was kept.
+        val audio: String? = null
     )
 
+    // A recording is kept before it is transcribed; its text joins the same entry later.
+    fun saveRecording(context: Context, name: String, audio: String, recordedAtMs: Long): Entry {
+        val entry = Entry(
+            id = java.util.UUID.randomUUID().toString(),
+            savedAtMs = recordedAtMs,
+            fileName = name,
+            modelName = null,
+            text = "",
+            segments = emptyList(),
+            audio = audio
+        )
+        write(context, entry)
+        return entry
+    }
+
+    private fun find(context: Context, id: String): Entry? =
+        runCatching { read(file(context, id)) }.getOrNull()
+
     fun save(context: Context, transcript: TranscribeUi): Entry {
+        transcript.historyId?.let { find(context, it) }?.let { recording ->
+            val transcribed = recording.copy(
+                modelName = transcript.modelName, text = transcript.text, segments = transcript.segments
+            )
+            write(context, transcribed)
+            return transcribed
+        }
         val entry = Entry(
             id = System.currentTimeMillis().toString(36) + "-" + (0..9999).random(),
             savedAtMs = System.currentTimeMillis(),
             fileName = transcript.fileName,
             modelName = transcript.modelName,
             text = transcript.text,
-            segments = transcript.segments
+            segments = transcript.segments,
+            audio = transcript.audio
         )
         write(context, entry)
         return entry
@@ -53,6 +81,7 @@ object TranscriptHistory {
 
     fun delete(context: Context, id: String) {
         try {
+            RecordingLibrary.delete(context, find(context, id)?.audio)
             file(context, id).delete()
         } catch (e: Throwable) {
             Log.w(LOG_TAG, "Couldn't drop the kept transcript", e)
@@ -67,6 +96,7 @@ object TranscriptHistory {
 
     fun clearAll(context: Context) {
         try {
+            load(context).forEach { RecordingLibrary.delete(context, it.audio) }
             dir(context).listFiles()?.forEach { it.delete() }
         } catch (e: Throwable) {
             Log.w(LOG_TAG, "Couldn't clear the kept transcripts", e)
@@ -93,6 +123,7 @@ object TranscriptHistory {
                 .put(MODEL, entry.modelName.orEmpty())
                 .put(TEXT, entry.text)
                 .put(SEGMENTS, segments)
+                .put(AUDIO, entry.audio.orEmpty())
             dir(context).mkdirs()
             file(context, entry.id).writeText(json.toString())
             true
@@ -105,7 +136,8 @@ object TranscriptHistory {
     private fun read(file: File): Entry? {
         val json = JSONObject(file.readText())
         val text = json.optString(TEXT)
-        if (text.isBlank()) {
+        val audio = json.optString(AUDIO).takeIf { it.isNotBlank() }
+        if (text.isBlank() && audio == null) {
             return null
         }
         val array = json.optJSONArray(SEGMENTS) ?: JSONArray()
@@ -128,7 +160,8 @@ object TranscriptHistory {
             modelName = json.optString(MODEL).takeIf { it.isNotBlank() },
             text = text,
             segments = segments,
-            title = json.optString(TITLE).takeIf { it.isNotBlank() }
+            title = json.optString(TITLE).takeIf { it.isNotBlank() },
+            audio = audio
         )
     }
 
@@ -148,4 +181,5 @@ object TranscriptHistory {
     private const val START = "start"
     private const val END = "end"
     private const val PARAGRAPH = "paragraph"
+    private const val AUDIO = "audio"
 }

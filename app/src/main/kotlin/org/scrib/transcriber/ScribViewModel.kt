@@ -103,7 +103,10 @@ data class TranscribeUi(
     val range: AudioRange? = null,
     val startedAtElapsedMs: Long? = null,
     val usesEndpoint: Boolean = false,
-    val audioPrepared: Boolean = false
+    val audioPrepared: Boolean = false,
+    // The history entry this run fills in, when the audio was already kept there.
+    val historyId: String? = null,
+    val audio: String? = null
 ) {
     // The completed plain text is authoritative: timed recording callbacks trim segments,
     // so rejoining them can lose spaces. Only timed exports need segment formatting.
@@ -509,6 +512,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         TranscriptionRun.restore(ctx)
+        if (RecordingForegroundService.state.value == null) RecordingLibrary.recover(ctx)
         viewModelScope.launch {
             BenchmarkStore.revisions.collect { push() }
         }
@@ -600,6 +604,10 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         push()
     }
 
+    fun transcribeHistoryEntry(id: String) {
+        history().firstOrNull { it.id == id }?.let { TranscriptionRun.startRecording(ctx, it) }
+    }
+
     fun clearHistory() {
         TranscriptHistory.clearAll(ctx)
         historyCache = null
@@ -655,7 +663,8 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             toast(R.string.record_denied); return
         }
-        if (RecordingForegroundService.localRecording(ctx) && !ModelManager.transcribeAfterStop(ctx)) {
+        // The service keeps the audio whether the text comes along with it or afterwards.
+        if (RecordingForegroundService.localRecording(ctx)) {
             RecordingForegroundService.start(ctx)
             return
         }

@@ -162,6 +162,7 @@ internal fun ScribScreen(
     onSaveTranscript: (Uri) -> Unit,
     onTranscriptFormat: (TranscriptFormat) -> Unit,
     onDeleteHistory: (String) -> Unit,
+    onTranscribeHistory: (String) -> Unit,
     onRenameHistory: (String, String) -> Unit,
     onClearHistory: () -> Unit,
     onSaveHistoryFile: (String, Uri, TranscriptFormat) -> Unit,
@@ -524,6 +525,15 @@ internal fun ScribScreen(
             )
         }
     }
+    // A recording goes straight to its own screen once its text is ready.
+    LaunchedEffect(transcription?.historyId, transcription?.running, transcription?.error) {
+        val done = transcription ?: return@LaunchedEffect
+        val id = done.historyId ?: return@LaunchedEffect
+        if (!done.running && done.error == null && done.batchTotal <= 1) {
+            openHistoryId = id
+            onDismissTranscription()
+        }
+    }
     if (recording == null && transcription != null && !state.benchmarkBatch.running) {
         transcription?.let { t ->
         TranscriptionDialog(
@@ -535,9 +545,20 @@ internal fun ScribScreen(
     }
     openHistoryId?.let { id ->
         state.history.firstOrNull { it.id == id }?.let { entry ->
-            HistoryEntryDialog(
+            val audio = remember(entry.audio) { RecordingLibrary.file(context, entry.audio) }
+            var showText by rememberSaveable(id) { mutableStateOf(audio == null) }
+            if (audio != null) {
+                RecordingScreen(
+                    entry, audio,
+                    canTranscribe = state.activeName != null && transcription?.running != true,
+                    onTranscribe = { openHistoryId = null; onTranscribeHistory(id) },
+                    onOpenText = { showText = true },
+                    onClose = { openHistoryId = null }
+                )
+            }
+            if (showText) HistoryEntryDialog(
                 entry,
-                onClose = { openHistoryId = null },
+                onClose = { if (audio != null) showText = false else openHistoryId = null },
                 onSaveFile = { uri, format -> onSaveHistoryFile(id, uri, format) },
                 onSaveReviewedCopy = onSaveReviewedCopy
             )
@@ -682,6 +703,7 @@ private fun RecordTab(
     val cs = MaterialTheme.colorScheme
     var showClearConfirmation by rememberSaveable { mutableStateOf(false) }
     var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
@@ -717,7 +739,7 @@ private fun RecordTab(
                     entry,
                     onOpen = { onOpenEntry(entry) },
                     onRename = { renameTargetId = entry.id },
-                    onDelete = { onDeleteEntry(entry.id) }
+                    onDelete = { deleteEntryId = entry.id }
                 )
             }
         }
@@ -731,11 +753,26 @@ private fun RecordTab(
             )
         }
     }
+    deleteEntryId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleteEntryId = null },
+            title = { Text(stringResource(R.string.grabadora_delete_title)) },
+            text = { Text(stringResource(R.string.grabadora_delete_message)) },
+            confirmButton = {
+                TactileTextButton(onClick = { deleteEntryId = null; onDeleteEntry(id) }) {
+                    Text(stringResource(R.string.action_delete), color = cs.error)
+                }
+            },
+            dismissButton = {
+                TactileTextButton(onClick = { deleteEntryId = null }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
     if (showClearConfirmation) {
         AlertDialog(
             onDismissRequest = { showClearConfirmation = false },
             title = { Text(stringResource(R.string.history_clear_title)) },
-            text = { Text(stringResource(R.string.history_clear_message)) },
+            text = { Text(stringResource(R.string.grabadora_clear_message)) },
             confirmButton = {
                 TactileTextButton(onClick = { showClearConfirmation = false; onClearHistory() }) {
                     Text(stringResource(R.string.history_clear_all), color = cs.error)
@@ -789,7 +826,7 @@ private fun HistoryRowCard(
                 }
             }
             Text(
-                entry.text,
+                entry.text.ifBlank { stringResource(R.string.grabadora_no_text) },
                 fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
                 lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -1613,7 +1650,7 @@ private fun BottomBar(selected: ScribTab, floating: Boolean, tabs: DockTabs, onS
 @Composable
 private fun recordHint(remoteHost: String?): String =
     if (remoteHost != null) stringResource(R.string.record_hint_remote, remoteHost)
-    else stringResource(R.string.record_hint)
+    else stringResource(R.string.grabadora_record_hint)
 
 @Composable
 private fun AppBar(onAbout: () -> Unit, showAbout: Boolean) {
@@ -1686,12 +1723,18 @@ private fun StatusCard(state: ScribUiState, onOpenSettings: (() -> Unit)? = null
 @Composable
 private fun NudgeCard(state: ScribUiState, actions: Actions, onOpenSettings: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
-    val base = state.standard.firstOrNull { it.recommended }
+    val context = LocalContext.current
+    val parakeet = remember { FirstModel.parakeetFits(context) }
+    val base = state.standard.firstOrNull { it.id == FirstModel.PARAKEET }.takeIf { parakeet }
+        ?: state.standard.firstOrNull { it.recommended }
     Surface(color = cs.primaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
             Text(stringResource(R.string.setup_transcription), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = cs.onPrimaryContainer)
             Text(
-                stringResource(if (BuildConfig.LOCAL_MODELS) R.string.nudge_body else R.string.nudge_remote_body),
+                stringResource(
+                    if (!BuildConfig.LOCAL_MODELS) R.string.nudge_remote_body
+                    else if (parakeet) R.string.grabadora_nudge_parakeet else R.string.nudge_body
+                ),
                 fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = cs.onPrimaryContainer, lineHeight = 20.sp,
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -1882,7 +1925,7 @@ private fun RecordingDialog(r: RecordingUi, remoteHost: String?, onStop: () -> U
                 Spacer(Modifier.height(14.dp))
                 Text(
                     if (remoteHost != null) stringResource(R.string.record_hint_remote, remoteHost)
-                    else stringResource(if (r.live) R.string.record_hint_background else R.string.record_hint),
+                    else stringResource(if (r.live) R.string.record_hint_background else R.string.grabadora_record_hint),
                     fontSize = 12.5.sp, color = cs.onSurfaceVariant, lineHeight = 17.sp
                 )
                 if (r.text.isNotBlank()) {

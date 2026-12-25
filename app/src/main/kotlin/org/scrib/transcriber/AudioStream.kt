@@ -32,7 +32,7 @@ class AudioStream(
     private val callback: ITranscriptionCallback,
     private var resolveInitialLanguage: ((String) -> String?)? = null,
     private val transcriber: SegmentTranscriber
-) {
+) : MicrophoneSink {
 
     private val lock = Object()
     private val pending = PendingAudio()
@@ -100,7 +100,7 @@ class AudioStream(
 
     // Blocks while the backlog is full, so a client pushing faster than the model can keep up is
     // slowed down instead of filling memory. Call it off the main thread.
-    fun write(pcm: ByteArray, length: Int) {
+    override fun write(pcm: ByteArray, length: Int) {
         val count = length.coerceAtMost(pcm.size)
         if (count <= 0) {
             return

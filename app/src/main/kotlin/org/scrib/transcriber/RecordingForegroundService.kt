@@ -32,6 +32,7 @@ class RecordingForegroundService : Service() {
     private var reserved = false
 
     private class Take(val startedAt: Long, val name: String, val model: String?) {
+        lateinit var spool: WavSpool
         var stream: AudioStream? = null
         var capture: MicrophoneStream? = null
         var stopping = false
@@ -39,6 +40,13 @@ class RecordingForegroundService : Service() {
         var text = ""
         @Volatile var level = 0f
         val segments = mutableListOf<TranscriptSegment>()
+
+        // The recording ends twice: when its audio is safe in the history and when its text is
+        // ready. Either can come first, because a failed transcription does not stop the take.
+        @Volatile var entry: TranscriptHistory.Entry? = null
+        @Volatile var discarded = false
+        @Volatile var transcribed = false
+        var outcome: Pair<String, String?>? = null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -73,18 +81,13 @@ class RecordingForegroundService : Service() {
                 ModelManager.activeDisplayName(this)
             )
             take = current
+            current.spool = WavSpool(RecordingLibrary.newPart(this))
             mutableState.value = RecordingUi(0, emptyList(), live = true)
-            val request = StreamRequest().apply {
-                sampleRate = MicrophoneStream.SAMPLE_RATE
-                channels = 1
-                languageHint = ModelManager.language(this@RecordingForegroundService)
-            }
-            val stream = TranscriptionEngine.get(this).openRecordingStream(request, report(current))
-            current.stream = stream
-            stream.reportTimestamps = true
+            // Without a model there is still a recording to make; its text can come later.
+            if (!ModelManager.transcribeAfterStop(this)) runCatching { transcribe(current) }
             val capture = MicrophoneStream(
                 this,
-                stream,
+                current.spool,
                 onLevel = { level -> current.level = level },
                 onFailure = { main.post {
                     if (take === current && !current.stopping) {
@@ -92,16 +95,73 @@ class RecordingForegroundService : Service() {
                         finish()
                     }
                 } },
-                onClosed = { stream.endOfStream() }
+                onClosed = { keep(current) }
             )
+            if (!capture.start()) error("The microphone is not available")
             current.capture = capture
-            stream.start()
-            check(capture.start())
             poll(current)
         } catch (e: Exception) {
             abort()
             Toast.makeText(this, R.string.record_failed, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun transcribe(current: Take) {
+        val request = StreamRequest().apply {
+            sampleRate = MicrophoneStream.SAMPLE_RATE
+            channels = 1
+            languageHint = ModelManager.language(this@RecordingForegroundService)
+        }
+        val stream = TranscriptionEngine.get(this).openRecordingStream(request, report(current))
+        current.stream = stream
+        stream.reportTimestamps = true
+        val reader = current.spool.reader()
+        stream.start()
+        Thread({ reader.use { feed(current, it, stream) } }, "grabadora-feed").start()
+    }
+
+    // The model reads the recording at its own pace, however far behind the microphone it falls.
+    private fun feed(current: Take, reader: WavSpool.Reader, stream: AudioStream) {
+        val buffer = ByteArray(FEED_BYTES)
+        while (true) {
+            val count = reader.read(buffer)
+            if (count < 0) break
+            while (true) {
+                if (current.transcribed || current.discarded) return
+                try {
+                    stream.write(buffer, count)
+                    break
+                } catch (e: IllegalStateException) {
+                    // Still busy with what it already has: nothing was taken, so offer it again.
+                }
+            }
+        }
+        stream.endOfStream()
+    }
+
+    // On the microphone thread, right after the last sample.
+    private fun keep(current: Take) {
+        if (current.discarded) {
+            current.spool.discard()
+            return
+        }
+        val entry = runCatching {
+            TranscriptHistory.saveRecording(this, current.name, current.spool.finish().name, System.currentTimeMillis())
+        }.getOrNull()
+        current.entry = entry
+        TranscriptionRun.historyChanged()
+        main.post { if (take === current) settleWhenReady(current) }
+    }
+
+    private fun settleWhenReady(current: Take) {
+        val entry = current.entry ?: return
+        if (current.stream == null) {
+            release()
+            TranscriptionRun.startRecording(this, entry)
+            shutDown()
+            return
+        }
+        current.outcome?.let { (text, error) -> settle(current, text, error) }
     }
 
     private fun poll(current: Take) {
@@ -146,22 +206,26 @@ class RecordingForegroundService : Service() {
 
         override fun onTranscriptionResult(text: String?) {
             main.post {
-                if (take === current) settle(
-                    current, text.orEmpty(),
-                    if (current.interrupted) getString(R.string.record_failed) else null
-                )
+                if (take === current) {
+                    current.transcribed = true
+                    current.outcome = text.orEmpty() to
+                        if (current.interrupted) getString(R.string.record_failed) else null
+                    settleWhenReady(current)
+                }
             }
         }
 
         override fun onTranscriptionError(error: TranscriptionError?) {
             main.post {
-                if (take === current) settle(
-                    current, current.text,
-                    when (error?.type) {
+                if (take === current) {
+                    // Only the text is lost: the take goes on until the user stops it.
+                    current.transcribed = true
+                    current.outcome = current.text to when (error?.type) {
                         ErrorType.MODEL_NOT_AVAILABLE -> getString(R.string.ime_needs_model)
                         else -> error?.message?.ifBlank { null } ?: getString(R.string.transcribe_failed)
                     }
-                )
+                    settleWhenReady(current)
+                }
             }
         }
     }
@@ -181,6 +245,7 @@ class RecordingForegroundService : Service() {
                 error = error,
                 modelName = current.model,
                 segments = current.segments.toList(),
+                historyId = current.entry?.id,
                 metrics = TranscriptionMetrics(audioDurationMs = elapsed)
             ),
             keep = text.isNotBlank()
@@ -189,18 +254,29 @@ class RecordingForegroundService : Service() {
         shutDown()
     }
 
-    private fun discard() {
-        val current = take
+    private fun release() {
         take = null
         main.removeCallbacksAndMessages(null)
-        current?.capture?.stop()
-        current?.stream?.cancel()
         mutableState.value = null
         releaseReservation()
     }
 
+    private fun drop(keepAudio: Boolean) {
+        val current = take
+        if (current != null) {
+            current.discarded = !keepAudio
+            current.transcribed = true
+            // The microphone thread keeps or deletes the file; without one it is done here.
+            current.capture?.stop() ?: runCatching { current.spool.discard() }
+            current.stream?.cancel()
+        }
+        release()
+    }
+
+    // Cancelling throws away a take in progress. Once it has been stopped the audio is already a
+    // recording, and cancelling only gives up waiting for its text.
     private fun abort() {
-        discard()
+        drop(keepAudio = take?.stopping == true)
         shutDown()
     }
 
@@ -226,7 +302,7 @@ class RecordingForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        discard()
+        drop(keepAudio = true)
         instance = null
         super.onDestroy()
     }
@@ -262,6 +338,7 @@ class RecordingForegroundService : Service() {
     companion object {
         private const val ID = 2
         private const val CHANNEL = "live_recording"
+        private const val FEED_BYTES = 3200
         private const val START = "org.scrib.transcriber.START_RECORDING"
         private const val STOP = "org.scrib.transcriber.STOP_RECORDING"
         private val mutableState = MutableStateFlow<RecordingUi?>(null)

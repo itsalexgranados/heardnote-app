@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
                         onSaveTranscript = vm::saveTranscript,
                         onTranscriptFormat = vm::setTranscriptFormat,
                         onDeleteHistory = vm::deleteHistoryEntry,
+                        onTranscribeHistory = vm::transcribeHistoryEntry,
                         onRenameHistory = vm::renameHistoryEntry,
                         onClearHistory = vm::clearHistory,
                         onSaveHistoryFile = vm::saveHistoryEntryToFile,

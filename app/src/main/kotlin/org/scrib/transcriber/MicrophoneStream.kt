@@ -13,7 +13,7 @@ import kotlin.math.abs
 // where an utterance ends.
 class MicrophoneStream(
     private val context: Context,
-    private val sink: AudioStream,
+    private val sink: MicrophoneSink,
     private val onLevel: (Float) -> Unit,
     private val onFailure: () -> Unit,
     private val onClosed: () -> Unit = {}

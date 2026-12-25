@@ -15,22 +15,23 @@ def local = !remote
 def tinyAsr = local && project.hasProperty('withTinyAsr')
 def communityModels = local && project.hasProperty('withCommunityModels')
 def suffix = max ? '.max' : remote ? '.remote' : ''
-def appName = max ? 'Scrib Max' : remote ? 'Scrib Remote' : 'Scrib'
-def launcher = max ? 'ic_launcher_max' : remote ? 'ic_launcher_remote' : 'ic_launcher'
-def launcherRound = max ? 'ic_launcher_round_max' : remote ? 'ic_launcher_round_remote' : 'ic_launcher_round'
+def appName = 'Grabadora' + (max ? ' Max' : remote ? ' Remote' : '')
+def launcher = 'ic_grabadora'
+def launcherRound = launcher
 
 android {
     namespace 'org.scrib.transcriber'
     compileSdk 35
-    buildToolsVersion '35.0.0'
-    ndkVersion '27.2.12479018'
+    buildToolsVersion((findProperty('buildTools') ?: '35.0.0').toString())
+    ndkVersion((findProperty('ndk') ?: '27.2.12479018').toString())
 
     defaultConfig {
-        applicationId "org.scrib.transcriber${suffix}"
+        // The namespace stays Scrib's so its changes keep merging cleanly.
+        applicationId "io.github.itsalexgranados.grabadora${suffix}"
         minSdk 26
         targetSdk 35
-        versionCode 46
-        versionName '0.46'
+        versionCode 1
+        versionName '0.1.0'
 
         resValue 'string', 'app_name', appName
 
@@ -142,6 +143,9 @@ android {
     sourceSets {
         main {
             kotlin.srcDirs += 'src/main/kotlin'
+            // Everything this fork adds, apart from Scrib's own sources.
+            kotlin.srcDirs += 'src/grabadora/kotlin'
+            res.srcDirs += 'src/grabadora/res'
             if (local) {
                 // whisper.cpp, its JNI wrapper and the wav the self test runs on.
                 kotlin.srcDirs += 'src/local/kotlin'
@@ -162,6 +166,7 @@ android {
             kotlin.srcDirs += 'src/debug/kotlin'
         }
         test {
+            kotlin.srcDirs += 'src/grabadora/test/kotlin'
             if (local) {
                 kotlin.srcDirs += 'src/local/test/kotlin'
             }
