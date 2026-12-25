@@ -3,3 +3,5 @@ Keeps the audio of every recording and of the audio files you import.
 Plays recordings back in step with their text: tap a sentence to hear it.
 Never loses audio if the transcription is slow, fails or is cancelled.
 Suggests Parakeet on phones with enough memory.
+Shows all your recordings by day, with a search over names and texts.
+Lets you pause and resume a recording.

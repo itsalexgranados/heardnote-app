@@ -95,7 +95,6 @@ import java.text.DateFormat
 import java.util.Collections
 import java.util.Date
 import java.util.Locale
-import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -113,11 +112,21 @@ internal data class Actions(
 )
 
 internal enum class ScribTab(val labelRes: Int, val icon: Int) {
-    Home(R.string.nav_home, R.drawable.ic_tab_home),
+    Home(R.string.history_section_title, R.drawable.ic_tab_mic),
     Record(R.string.nav_record, R.drawable.ic_tab_mic),
     File(R.string.nav_transcribe, R.drawable.ic_tab_graphic_eq),
     Keyboard(R.string.nav_keyboard, R.drawable.ic_tab_keyboard),
     Settings(R.string.nav_settings, R.drawable.ic_tab_settings)
+}
+
+// Recordings and files are the app; everything else is reached from the settings button.
+private val BOTTOM_TABS = listOf(ScribTab.Home, ScribTab.File)
+
+internal enum class SettingsPage(val labelRes: Int) {
+    Main(R.string.nav_settings),
+    Models(R.string.grabadora_settings_models),
+    Keyboard(R.string.grabadora_settings_keyboard),
+    Advanced(R.string.grabadora_settings_advanced)
 }
 
 @Composable
@@ -152,6 +161,8 @@ internal fun ScribScreen(
     recording: RecordingUi?,
     onStartRecording: () -> Unit,
     onStopRecording: () -> Unit,
+    onPauseRecording: (Boolean) -> Unit,
+    onRenameRecording: (String) -> Unit,
     onCancelRecording: () -> Unit,
     transcription: TranscribeUi?,
     onTranscribeFiles: (List<Pair<Uri, String?>>, AudioRange?, Boolean) -> Unit,
@@ -174,20 +185,17 @@ internal fun ScribScreen(
     val cs = MaterialTheme.colorScheme
     val actions = Actions(onDownload, onCancel, onUse, onDelete, onAddUrl, onImport, onSelfTest, onTogglePinned)
     var tab by rememberSaveable { mutableStateOf(ScribTab.Home) }
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Main) }
+    fun openSettings(page: SettingsPage) {
+        settingsPage = page
+        tab = ScribTab.Settings
+    }
     val context = LocalContext.current
     val dockPrefs = remember(context) { context.getSharedPreferences("app_navigation", android.content.Context.MODE_PRIVATE) }
     var floatingDock by remember(dockPrefs) { mutableStateOf(dockPrefs.getBoolean("floating_dock", false)) }
     val filePrefs = remember(context) { context.getSharedPreferences("file_import", Context.MODE_PRIVATE) }
     var fileDenoiseDefault by remember(filePrefs) {
         mutableStateOf(filePrefs.getBoolean("denoise_default", false))
-    }
-    var dockTabs by remember(dockPrefs) {
-        mutableStateOf(
-            DockTabs.fromStorage(
-                dockPrefs.getStringSet("dock_tabs", null),
-                dockPrefs.getString("dock_tab_order", null)
-            )
-        )
     }
     var showAdd by remember { mutableStateOf(false) }
     var showLanguages by remember { mutableStateOf(false) }
@@ -197,6 +205,9 @@ internal fun ScribScreen(
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var showBenchmarks by rememberSaveable { mutableStateOf(false) }
     var openHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var playOnOpen by remember { mutableStateOf(false) }
+    // A run shows its progress in the list; its own dialog opens on request or once it ends.
+    var showRun by rememberSaveable { mutableStateOf(false) }
     var showChangelog by rememberSaveable { mutableStateOf(false) }
     var showWhatsNew by rememberSaveable { mutableStateOf(false) }
 
@@ -308,41 +319,60 @@ internal fun ScribScreen(
 
     LaunchedEffect(AppNav.pendingTab) {
         AppNav.takePendingTab()?.let { requested ->
-            ScribTab.entries.firstOrNull { it.name.equals(requested, ignoreCase = true) }?.let { tab = it }
+            ScribTab.entries.firstOrNull { it.name.equals(requested, ignoreCase = true) }?.let {
+                settingsPage = SettingsPage.Main
+                tab = if (it == ScribTab.Record) ScribTab.Home else it
+            }
         }
     }
 
-    BackHandler(tab != ScribTab.Home) { tab = ScribTab.Home }
+    val goBack = {
+        when {
+            tab == ScribTab.Keyboard -> openSettings(SettingsPage.Keyboard)
+            tab == ScribTab.Settings && settingsPage != SettingsPage.Main -> settingsPage = SettingsPage.Main
+            else -> tab = ScribTab.Home
+        }
+    }
+    BackHandler(tab != ScribTab.Home) { goBack() }
+    LaunchedEffect(transcription?.running == true) {
+        if (transcription?.running == true) {
+            if (!state.benchmarkBatch.running) tab = ScribTab.Home
+        } else {
+            showRun = false
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(cs.background)) {
         Column(Modifier.weight(1f).statusBarsPadding()) {
-            AppBar(onAbout, showAbout = tab == ScribTab.Home || tab == ScribTab.Settings)
-            when (tab) {
-                ScribTab.Home -> HomeTab(
-                    state,
-                    actions,
-                    onOpenTab = { tab = it },
-                    onRecord = { microphone.launch(android.Manifest.permission.RECORD_AUDIO) },
-                    onPickFile = { audioPicker.launch(arrayOf("audio/*", "video/*")) },
-                    onSwitchModel = if (switchableModels.size > 1) {
-                        { showSwitcher = true }
-                    } else {
-                        null
-                    }
+            if (tab in BOTTOM_TABS) {
+                AppBar(onSettings = { openSettings(SettingsPage.Main) })
+            } else {
+                SettingsBar(
+                    stringResource(if (tab == ScribTab.Settings) settingsPage.labelRes else R.string.grabadora_settings_keys),
+                    onBack = goBack
                 )
-                ScribTab.Record -> RecordTab(
-                    state,
-                    actions,
-                    onOpenTab = { tab = it },
+            }
+            when (tab) {
+                ScribTab.Home, ScribTab.Record -> RecordingsTab(
+                    history = state.history,
+                    run = transcription?.takeIf { it.running && !state.benchmarkBatch.running },
+                    finishing = recording?.takeIf { it.finishing },
                     onRecord = { microphone.launch(android.Manifest.permission.RECORD_AUDIO) },
-                    onOpenEntry = { openHistoryId = it.id },
-                    onDeleteEntry = onDeleteHistory,
-                    onRenameEntry = onRenameHistory,
-                    onClearHistory = onClearHistory
+                    onOpen = { entry, play -> playOnOpen = play; openHistoryId = entry.id },
+                    onOpenRun = { showRun = true },
+                    onCancelRun = onCancelTranscription,
+                    onCancelFinishing = onCancelRecording,
+                    onRename = onRenameHistory,
+                    onDelete = onDeleteHistory,
+                    header = if (state.firstRun) {
+                        { NudgeCard(state, actions, onOpenSettings = { openSettings(SettingsPage.Models) }) }
+                    } else if (state.activeName == null) {
+                        { StatusCard(state, onOpenSettings = { openSettings(SettingsPage.Models) }) }
+                    } else null
                 )
                 ScribTab.File -> FileTab(
                     state, actions,
-                    onOpenTab = { tab = it },
+                    onOpenTab = { openSettings(SettingsPage.Models) },
                     onPick = { audioPicker.launch(arrayOf("audio/*", "video/*")) },
                     onClean = if (sherpaPlugin != null && exportToken == null) {
                         { denoisePicker.launch(arrayOf("audio/*", "video/*")) }
@@ -395,14 +425,13 @@ internal fun ScribScreen(
                         fileDenoiseDefault = enabled
                         filePrefs.edit().putBoolean("denoise_default", enabled).apply()
                     },
-                    dockTabs = dockTabs,
-                    onDockTabs = { tabs ->
-                        dockTabs = tabs
-                        dockPrefs.edit()
-                            .putStringSet("dock_tabs", tabs.visible.map { it.name }.toSet())
-                            .putString("dock_tab_order", tabs.storeOrder())
-                            .apply()
-                    },
+                    page = settingsPage,
+                    onPage = { settingsPage = it },
+                    onOpenKeys = { tab = ScribTab.Keyboard },
+                    onSwitchModel = if (switchableModels.size > 1) ({ showSwitcher = true }) else null,
+                    canClear = state.history.isNotEmpty() && transcription?.running != true && recording == null,
+                    onClearHistory = onClearHistory,
+                    onAbout = onAbout,
                     onOpenDictionary = { openDictionary(context) },
                     onOpenBenchmarks = {
                         if (BenchmarkStore.isFullscreen(context)) {
@@ -420,7 +449,7 @@ internal fun ScribScreen(
                 )
             }
         }
-        BottomBar(tab, floatingDock, dockTabs) { tab = it }
+        if (tab in BOTTOM_TABS) BottomBar(tab, floatingDock, BOTTOM_TABS) { tab = it }
     }
 
     if (showAdd) {
@@ -446,9 +475,6 @@ internal fun ScribScreen(
                 context.startActivity(Intent(context, BenchmarkHistoryActivity::class.java))
             }
         )
-    }
-    recording?.let { r ->
-        RecordingDialog(r, remoteHost = state.remoteHost, onStop = onStopRecording, onCancel = onCancelRecording)
     }
     denoiseUri?.takeIf { pendingSource == null && exportToken == null }?.let { uri ->
         val name = remember(uri) { queryDisplayName(context, uri) }
@@ -530,14 +556,19 @@ internal fun ScribScreen(
         val done = transcription ?: return@LaunchedEffect
         val id = done.historyId ?: return@LaunchedEffect
         if (!done.running && done.error == null && done.batchTotal <= 1) {
-            openHistoryId = id
+            // Whatever the user is doing by then is not interrupted; the list already has it.
+            if (openHistoryId == null && recording?.finishing != false && tab in BOTTOM_TABS) openHistoryId = id
             onDismissTranscription()
         }
     }
-    if (recording == null && transcription != null && !state.benchmarkBatch.running) {
-        transcription?.let { t ->
+    val opensPlayer = transcription?.let { it.historyId != null && it.error == null && it.batchTotal <= 1 } == true
+    if (recording == null && transcription != null && !state.benchmarkBatch.running &&
+        (if (transcription.running) showRun else !opensPlayer)
+    ) {
+        transcription.let { t ->
         TranscriptionDialog(
-            t, showStats = state.liveStats, onCancel = onCancelTranscription, onClose = onDismissTranscription,
+            t, showStats = state.liveStats, onCancel = onCancelTranscription,
+            onClose = { if (t.running) showRun = false else onDismissTranscription() },
             onSave = onSaveTranscript, onFormat = onTranscriptFormat,
             onSaveReviewedCopy = onSaveReviewedCopy
         )
@@ -549,11 +580,11 @@ internal fun ScribScreen(
             var showText by rememberSaveable(id) { mutableStateOf(audio == null) }
             if (audio != null) {
                 RecordingScreen(
-                    entry, audio,
+                    entry, audio, playOnOpen,
                     canTranscribe = state.activeName != null && transcription?.running != true,
                     onTranscribe = { openHistoryId = null; onTranscribeHistory(id) },
                     onOpenText = { showText = true },
-                    onClose = { openHistoryId = null }
+                    onClose = { openHistoryId = null; playOnOpen = false }
                 )
             }
             if (showText) HistoryEntryDialog(
@@ -563,6 +594,12 @@ internal fun ScribScreen(
                 onSaveReviewedCopy = onSaveReviewedCopy
             )
         }
+    }
+    recording?.takeIf { !it.finishing }?.let { r ->
+        LiveRecordingScreen(
+            r, state.remoteHost, onPause = onPauseRecording, onRename = onRenameRecording,
+            onSave = onStopRecording, onDiscard = onCancelRecording
+        )
     }
     deleteTarget?.let { target ->
         val context = LocalContext.current
@@ -584,63 +621,6 @@ internal fun ScribScreen(
                 showWhatsNew = false
                 Changelog.markAnnounced(context)
             })
-        }
-    }
-}
-
-@Composable
-private fun HomeTab(
-    state: ScribUiState,
-    actions: Actions,
-    onOpenTab: (ScribTab) -> Unit,
-    onRecord: () -> Unit,
-    onPickFile: () -> Unit,
-    onSwitchModel: (() -> Unit)?
-) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
-    ) {
-        item {
-            if (state.firstRun) {
-                NudgeCard(state, actions, onOpenSettings = { onOpenTab(ScribTab.Settings) })
-            } else {
-                StatusCard(
-                    state,
-                    onOpenSettings = { onOpenTab(ScribTab.Settings) },
-                    onSwitchModel = onSwitchModel
-                )
-            }
-        }
-        if (!state.firstRun) {
-            item {
-                ServiceCard(
-                    glyph = "🎙",
-                    title = stringResource(R.string.record_and_transcribe),
-                    tag = "scrib/home/record"
-                ) { onRecord() }
-            }
-            item {
-                ServiceCard(
-                    glyph = "📁",
-                    title = stringResource(R.string.transcribe_audio_file),
-                    tag = "scrib/home/pick_file"
-                ) { onPickFile() }
-            }
-            val quick = (state.standard + state.custom + state.sherpaRows).filter { it.id in state.pinnedIds }
-            if (quick.isNotEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.quick_access_title),
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp)
-                    )
-                }
-                items(quick, key = { it.id }) { row ->
-                    QuickModelCard(row, actions)
-                }
-            }
         }
     }
 }
@@ -686,158 +666,8 @@ private fun QuickModelCard(row: ModelRow, actions: Actions) {
 }
 
 @Composable
-private fun RecordTab(
-    state: ScribUiState,
-    actions: Actions,
-    onOpenTab: (ScribTab) -> Unit,
-    onRecord: () -> Unit,
-    onOpenEntry: (TranscriptHistory.Entry) -> Unit,
-    onDeleteEntry: (String) -> Unit,
-    onRenameEntry: (String, String) -> Unit,
-    onClearHistory: () -> Unit
-) {
-    if (state.firstRun) {
-        SingleCardColumn { NudgeCard(state, actions, onOpenSettings = { onOpenTab(ScribTab.Settings) }) }
-        return
-    }
-    val cs = MaterialTheme.colorScheme
-    var showClearConfirmation by rememberSaveable { mutableStateOf(false) }
-    var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteEntryId by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
-    ) {
-        item { Spacer(Modifier.height(24.dp)) }
-        item { RecordButton(onRecord) }
-        item {
-            Text(
-                recordHint(state.remoteHost),
-                fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                lineHeight = 17.sp
-            )
-        }
-        if (state.history.isNotEmpty()) {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.history_section_title),
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).padding(start = 4.dp, top = 20.dp, bottom = 8.dp)
-                    )
-                    TactileTextButton(onClick = { showClearConfirmation = true }) {
-                        Text(
-                            stringResource(R.string.history_clear_all),
-                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.error
-                        )
-                    }
-                }
-            }
-            items(state.history, key = { it.id }) { entry ->
-                HistoryRowCard(
-                    entry,
-                    onOpen = { onOpenEntry(entry) },
-                    onRename = { renameTargetId = entry.id },
-                    onDelete = { deleteEntryId = entry.id }
-                )
-            }
-        }
-    }
-    renameTargetId?.let { id ->
-        state.history.firstOrNull { it.id == id }?.let { entry ->
-            RenameDialog(
-                entry,
-                onDismiss = { renameTargetId = null },
-                onRename = { renameTargetId = null; onRenameEntry(id, it) }
-            )
-        }
-    }
-    deleteEntryId?.let { id ->
-        AlertDialog(
-            onDismissRequest = { deleteEntryId = null },
-            title = { Text(stringResource(R.string.grabadora_delete_title)) },
-            text = { Text(stringResource(R.string.grabadora_delete_message)) },
-            confirmButton = {
-                TactileTextButton(onClick = { deleteEntryId = null; onDeleteEntry(id) }) {
-                    Text(stringResource(R.string.action_delete), color = cs.error)
-                }
-            },
-            dismissButton = {
-                TactileTextButton(onClick = { deleteEntryId = null }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        )
-    }
-    if (showClearConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirmation = false },
-            title = { Text(stringResource(R.string.history_clear_title)) },
-            text = { Text(stringResource(R.string.grabadora_clear_message)) },
-            confirmButton = {
-                TactileTextButton(onClick = { showClearConfirmation = false; onClearHistory() }) {
-                    Text(stringResource(R.string.history_clear_all), color = cs.error)
-                }
-            },
-            dismissButton = {
-                TactileTextButton(onClick = { showClearConfirmation = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun HistoryRowCard(
-    entry: TranscriptHistory.Entry,
-    onOpen: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).clickableRow(RoundedCornerShape(16.dp), onOpen)
-    ) {
-        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        entry.title ?: entry.fileName,
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        historyTimestamp(entry.savedAtMs),
-                        fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant
-                    )
-                }
-                TactileTextButton(onClick = onRename) {
-                    Text(
-                        stringResource(R.string.history_rename),
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant
-                    )
-                }
-                TactileTextButton(onClick = onDelete) {
-                    Text(
-                        stringResource(R.string.action_delete),
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant
-                    )
-                }
-            }
-            Text(
-                entry.text.ifBlank { stringResource(R.string.grabadora_no_text) },
-                fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun RenameDialog(entry: TranscriptHistory.Entry, onDismiss: () -> Unit, onRename: (String) -> Unit) {
-    var name by remember(entry.id) { mutableStateOf(entry.title ?: entry.fileName) }
+internal fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.history_rename_title)) },
@@ -857,9 +687,6 @@ private fun RenameDialog(entry: TranscriptHistory.Entry, onDismiss: () -> Unit, 
         }
     )
 }
-
-private fun historyTimestamp(timestampMs: Long): String =
-    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(timestampMs))
 
 @Composable
 private fun FileTab(
@@ -1210,8 +1037,13 @@ private fun SettingsTab(
     onFloatingDock: (Boolean) -> Unit,
     fileDenoiseDefault: Boolean,
     onFileDenoiseDefault: (Boolean) -> Unit,
-    dockTabs: DockTabs,
-    onDockTabs: (DockTabs) -> Unit,
+    page: SettingsPage,
+    onPage: (SettingsPage) -> Unit,
+    onOpenKeys: () -> Unit,
+    onSwitchModel: (() -> Unit)?,
+    canClear: Boolean,
+    onClearHistory: () -> Unit,
+    onAbout: () -> Unit,
     onOpenDictionary: () -> Unit,
     onOpenBenchmarks: () -> Unit,
     onOpenChangelog: () -> Unit,
@@ -1222,184 +1054,242 @@ private fun SettingsTab(
     recording: RecordingUi?
 ) {
     val cs = MaterialTheme.colorScheme
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.history_clear_title)) },
+            text = { Text(stringResource(R.string.grabadora_clear_message)) },
+            confirmButton = {
+                TactileTextButton(onClick = { confirmClear = false; onClearHistory() }) {
+                    Text(stringResource(R.string.history_clear_all), color = cs.error)
+                }
+            },
+            dismissButton = {
+                TactileTextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(page) { list.scrollToItem(0) }
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize(), state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
     ) {
-        if (state.firstRun) {
-            item { NudgeCard(state, actions) }
-        }
-        item { AppThemeEntry() }
-        item {
-            KeyboardToggleEntry(floatingDock, onFloatingDock,
-                R.string.floating_dock, R.string.floating_dock_sub, glyph = "◉")
-        }
-        item { DockTabsEntry(dockTabs, onDockTabs) }
-        if (BuildConfig.LOCAL_MODELS) {
+        if (page == SettingsPage.Main) {
             item {
-                Text(
-                    stringResource(R.string.models_explainer),
-                    fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                    lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp)
-                )
+                if (state.firstRun) NudgeCard(state, actions, onOpenSettings = { onPage(SettingsPage.Models) })
+                else StatusCard(state, onOpenSettings = { onPage(SettingsPage.Models) }, onSwitchModel = onSwitchModel)
             }
-            item { LanguageEntry(onPickLanguage) }
-            item { ModelCatalogFilters(modelFilter, onModelFilter) }
-            if (modelFilter == ModelCatalogFilter.All) {
-                item { StandardHeader(expanded = modelsExpanded, onToggle = onToggleStandard) }
-                if (modelsExpanded) {
-                    items(state.standard, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-                }
-            } else {
-                val matches = (state.standard + state.custom + state.sherpaRows).filter(modelFilter::matches)
-                if (matches.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.catalog_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
-                        )
-                    }
-                }
-                items(matches, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-            }
-        }
-        if (sherpaPlugin != null && modelFilter == ModelCatalogFilter.All) {
-            item {
-                sherpaPlugin.SettingsBlocks(
-                    rows = state.sherpaRows,
-                    busy = state.sherpaBusy,
-                    onUse = actions.onUse,
-                    onDelete = actions.onDelete,
-                    onTogglePinned = actions.onTogglePinned,
-                    onRequestDelete = onRequestDelete,
-                    onImportSherpa = onImportSherpa
-                )
-            }
-        }
-        if (endpointPlugin != null) {
-            item { endpointPlugin.SettingsBlocks(onChanged = onEndpointChanged) }
-        }
-        if (BuildConfig.LOCAL_MODELS) {
-            if (modelFilter == ModelCatalogFilter.All) {
-                item { CustomHeader(expanded = customExpanded, onToggle = onToggleCustom) }
-                if (customExpanded) {
-                    if (state.custom.isEmpty()) {
-                        item {
-                            Text(
-                                stringResource(R.string.custom_empty),
-                                fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                                lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
-                    } else {
-                        items(state.custom, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-                    }
-                }
-            }
-            item {
-                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AddButton("+", stringResource(R.string.add_from_hf), onAddCustom)
-                    AddButton("↥", stringResource(R.string.import_bin), onImportBin)
-                    AddButton("↧", stringResource(R.string.import_external), onImportExternal)
-                }
-            }
-        }
-        if (state.statusMsg.isNotEmpty()) {
-            item { StatusBox(state.statusMsg, state.statusError) }
-        }
-        if (BuildConfig.LOCAL_MODELS) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                    TactileTextButton(onClick = onSelfTest) {
-                        Text(stringResource(R.string.run_self_test), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant)
-                    }
-                }
-            }
-            item {
-                BenchmarkBatchControl(
-                    state = state.benchmarkBatch,
-                    enabled = state.benchmarkModelCount > 0 &&
-                        !state.benchmarkBatch.running &&
-                        transcription == null && recording == null,
-                    onClick = onBenchmarkFile,
-                    onCancel = onCancelBenchmark
-                )
-            }
-            val batch = state.benchmarkBatch
-            if (batch.total > 0 && !batch.running &&
-                (batch.completed > 0 || batch.failed > 0 || batch.cancelled)) {
+            val quick = (state.standard + state.custom + state.sherpaRows).filter { it.id in state.pinnedIds }
+            if (quick.isNotEmpty()) {
                 item {
-                    val text = when {
-                        batch.cancelled -> stringResource(R.string.benchmark_batch_cancelled, batch.completed, batch.total)
-                        batch.failed > 0 -> stringResource(
-                            R.string.benchmark_batch_partial,
-                            batch.completed - batch.failed,
-                            batch.total,
-                            batch.failed
-                        )
-                        else -> stringResource(R.string.benchmark_batch_done, batch.completed, batch.total)
-                    }
-                    StatusBox(text, batch.cancelled || batch.failed > 0)
-                }
-            }
-            item { SkipSilenceEntry(state, onSkipSilence) }
-            if (sherpaPlugin != null) {
-                item {
-                    KeyboardToggleEntry(
-                        fileDenoiseDefault,
-                        onFileDenoiseDefault,
-                        R.string.file_denoise_default,
-                        R.string.file_denoise_default_sub,
-                        glyph = "≋"
+                    Text(
+                        stringResource(R.string.quick_access_title),
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                     )
                 }
-                item { sherpaPlugin.DenoiseModelSettings() }
-            }
-        }
-        if (BuildConfig.LOCAL_MODELS) {
-            item {
-                KeyboardToggleEntry(state.keyboardAutoListen, onKeyboardAutoListen,
-                    R.string.keyboard_auto_listen_title, R.string.keyboard_auto_listen_sub)
+                items(quick, key = { it.id }) { row -> QuickModelCard(row, actions) }
             }
             item {
-                KeyboardToggleEntry(state.keyboardKeepOpen, onKeyboardKeepOpen,
-                    R.string.keyboard_keep_open_title, R.string.keyboard_keep_open_sub)
+                ServiceCard("◆", stringResource(R.string.grabadora_settings_models), stringResource(R.string.grabadora_settings_models_sub)) { onPage(SettingsPage.Models) }
+            }
+            if (BuildConfig.LOCAL_MODELS) item { LanguageEntry(onPickLanguage) }
+            item { DictionaryEntry(state.dictionaryEnabled, onOpenDictionary) }
+            item {
+                KeyboardToggleEntry(
+                    state.transcribeAfterStop, onTranscribeAfterStop,
+                    R.string.transcribe_after_stop, R.string.transcribe_after_stop_sub,
+                    glyph = "◉"
+                )
             }
             item {
-                KeyboardToggleEntry(state.keyboardDeleteWords, onKeyboardDeleteWords,
-                    R.string.keyboard_delete_words_title, R.string.keyboard_delete_words_sub)
+                KeyboardToggleEntry(
+                    state.pauseMediaOnRecording, onPauseMediaOnRecording,
+                    R.string.pause_media_on_recording, R.string.pause_media_on_recording_sub,
+                    glyph = "Ⅱ"
+                )
+            }
+            item { AppThemeEntry() }
+            item {
+                ServiceCard("⌨", stringResource(R.string.grabadora_settings_keyboard), stringResource(R.string.grabadora_settings_keyboard_sub)) { onPage(SettingsPage.Keyboard) }
+            }
+            item {
+                ServiceCard("⚙", stringResource(R.string.grabadora_settings_advanced), stringResource(R.string.grabadora_settings_advanced_sub)) { onPage(SettingsPage.Advanced) }
+            }
+            item { ChangelogEntry(onOpenChangelog) }
+            item { ServiceCard("ⓘ", stringResource(R.string.about), tag = "scrib/appbar/about", onClick = onAbout) }
+        }
+        if (page == SettingsPage.Models) {
+            if (BuildConfig.LOCAL_MODELS) {
+                item {
+                    Text(
+                        stringResource(R.string.models_explainer),
+                        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
+                        lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp)
+                    )
+                }
+                item { ModelCatalogFilters(modelFilter, onModelFilter) }
+                if (modelFilter == ModelCatalogFilter.All) {
+                    item { StandardHeader(expanded = modelsExpanded, onToggle = onToggleStandard) }
+                    if (modelsExpanded) {
+                        items(state.standard, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
+                    }
+                } else {
+                    val matches = (state.standard + state.custom + state.sherpaRows).filter(modelFilter::matches)
+                    if (matches.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.catalog_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                    items(matches, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
+                }
+            }
+            if (sherpaPlugin != null && modelFilter == ModelCatalogFilter.All) {
+                item {
+                    sherpaPlugin.SettingsBlocks(
+                        rows = state.sherpaRows,
+                        busy = state.sherpaBusy,
+                        onUse = actions.onUse,
+                        onDelete = actions.onDelete,
+                        onTogglePinned = actions.onTogglePinned,
+                        onRequestDelete = onRequestDelete,
+                        onImportSherpa = onImportSherpa
+                    )
+                }
+            }
+            if (endpointPlugin != null) {
+                item { endpointPlugin.SettingsBlocks(onChanged = onEndpointChanged) }
+            }
+            if (BuildConfig.LOCAL_MODELS) {
+                if (modelFilter == ModelCatalogFilter.All) {
+                    item { CustomHeader(expanded = customExpanded, onToggle = onToggleCustom) }
+                    if (customExpanded) {
+                        if (state.custom.isEmpty()) {
+                            item {
+                                Text(
+                                    stringResource(R.string.custom_empty),
+                                    fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
+                                    lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
+                        } else {
+                            items(state.custom, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
+                        }
+                    }
+                }
+                item {
+                    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AddButton("+", stringResource(R.string.add_from_hf), onAddCustom)
+                        AddButton("↥", stringResource(R.string.import_bin), onImportBin)
+                        AddButton("↧", stringResource(R.string.import_external), onImportExternal)
+                    }
+                }
+            }
+            if (state.statusMsg.isNotEmpty()) {
+                item { StatusBox(state.statusMsg, state.statusError) }
             }
         }
-        item {
-            KeyboardToggleEntry(
-                state.keyboardSelectFinal, onKeyboardSelectFinal,
-                R.string.keyboard_select_final_title, R.string.keyboard_select_final_sub
-            )
+        if (page == SettingsPage.Keyboard) {
+            item {
+                ServiceCard("⌨", stringResource(R.string.grabadora_settings_keys), stringResource(R.string.grabadora_settings_keys_sub)) { onOpenKeys() }
+            }
+            if (BuildConfig.LOCAL_MODELS) {
+                item {
+                    KeyboardToggleEntry(state.keyboardAutoListen, onKeyboardAutoListen,
+                        R.string.keyboard_auto_listen_title, R.string.keyboard_auto_listen_sub)
+                }
+                item {
+                    KeyboardToggleEntry(state.keyboardKeepOpen, onKeyboardKeepOpen,
+                        R.string.keyboard_keep_open_title, R.string.keyboard_keep_open_sub)
+                }
+                item {
+                    KeyboardToggleEntry(state.keyboardDeleteWords, onKeyboardDeleteWords,
+                        R.string.keyboard_delete_words_title, R.string.keyboard_delete_words_sub)
+                }
+            }
+            item {
+                KeyboardToggleEntry(
+                    state.keyboardSelectFinal, onKeyboardSelectFinal,
+                    R.string.keyboard_select_final_title, R.string.keyboard_select_final_sub
+                )
+            }
+            item { KeyboardHeightEntry(state.keyboardHeight, onKeyboardHeight) }
+            item { KeyboardStatsEntry(state, onKeyboardStats) }
         }
-        item {
-            KeyboardToggleEntry(
-                state.transcribeAfterStop, onTranscribeAfterStop,
-                R.string.transcribe_after_stop, R.string.transcribe_after_stop_sub,
-                glyph = "◉"
-            )
+        if (page == SettingsPage.Advanced) {
+            item {
+                KeyboardToggleEntry(floatingDock, onFloatingDock,
+                    R.string.floating_dock, R.string.floating_dock_sub, glyph = "◉")
+            }
+            item { LiveStatsEntry(state.liveStats, onLiveStats) }
+            if (BuildConfig.LOCAL_MODELS) {
+                item { BenchmarkEntry(state.benchmarkRuns, onOpenBenchmarks) }
+            }
+            if (BuildConfig.LOCAL_MODELS) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                        TactileTextButton(onClick = onSelfTest) {
+                            Text(stringResource(R.string.run_self_test), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant)
+                        }
+                    }
+                }
+                item {
+                    BenchmarkBatchControl(
+                        state = state.benchmarkBatch,
+                        enabled = state.benchmarkModelCount > 0 &&
+                            !state.benchmarkBatch.running &&
+                            transcription == null && recording == null,
+                        onClick = onBenchmarkFile,
+                        onCancel = onCancelBenchmark
+                    )
+                }
+                val batch = state.benchmarkBatch
+                if (batch.total > 0 && !batch.running &&
+                    (batch.completed > 0 || batch.failed > 0 || batch.cancelled)) {
+                    item {
+                        val text = when {
+                            batch.cancelled -> stringResource(R.string.benchmark_batch_cancelled, batch.completed, batch.total)
+                            batch.failed > 0 -> stringResource(
+                                R.string.benchmark_batch_partial,
+                                batch.completed - batch.failed,
+                                batch.total,
+                                batch.failed
+                            )
+                            else -> stringResource(R.string.benchmark_batch_done, batch.completed, batch.total)
+                        }
+                        StatusBox(text, batch.cancelled || batch.failed > 0)
+                    }
+                }
+                item { SkipSilenceEntry(state, onSkipSilence) }
+                if (sherpaPlugin != null) {
+                    item {
+                        KeyboardToggleEntry(
+                            fileDenoiseDefault,
+                            onFileDenoiseDefault,
+                            R.string.file_denoise_default,
+                            R.string.file_denoise_default_sub,
+                            glyph = "≋"
+                        )
+                    }
+                    item { sherpaPlugin.DenoiseModelSettings() }
+                }
+            }
+            if (state.statusMsg.isNotEmpty()) {
+                item { StatusBox(state.statusMsg, state.statusError) }
+            }
+            if (canClear) {
+                item {
+                    ServiceCard("✕", stringResource(R.string.grabadora_clear_all)) { confirmClear = true }
+                }
+            }
         }
-        item {
-            KeyboardToggleEntry(
-                state.pauseMediaOnRecording, onPauseMediaOnRecording,
-                R.string.pause_media_on_recording, R.string.pause_media_on_recording_sub,
-                glyph = "Ⅱ"
-            )
-        }
-        item { KeyboardHeightEntry(state.keyboardHeight, onKeyboardHeight) }
-        item { LiveStatsEntry(state.liveStats, onLiveStats) }
-        item { KeyboardStatsEntry(state, onKeyboardStats) }
-        item { DictionaryEntry(state.dictionaryEnabled, onOpenDictionary) }
-        if (BuildConfig.LOCAL_MODELS) {
-            item { BenchmarkEntry(state.benchmarkRuns, onOpenBenchmarks) }
-        }
-        item { ChangelogEntry(onOpenChangelog) }
     }
 }
 
@@ -1573,24 +1463,7 @@ private fun ServiceCard(
 }
 
 @Composable
-private fun DockTabsEntry(tabs: DockTabs, onSelect: (DockTabs) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val title = stringResource(R.string.dock_tabs)
-    ServiceCard("◉", title, stringResource(R.string.dock_tabs_sub)) { expanded = true }
-    if (expanded) {
-        AlertDialog(
-            onDismissRequest = { expanded = false },
-            title = { Text(title) },
-            text = { Column { DockTabReorderList(tabs, onSelect) } },
-            confirmButton = {
-                TactileTextButton(onClick = { expanded = false }) { Text(stringResource(R.string.action_close)) }
-            }
-        )
-    }
-}
-
-@Composable
-private fun BottomBar(selected: ScribTab, floating: Boolean, tabs: DockTabs, onSelect: (ScribTab) -> Unit) {
+private fun BottomBar(selected: ScribTab, floating: Boolean, tabs: List<ScribTab>, onSelect: (ScribTab) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column {
         Surface(
@@ -1603,7 +1476,7 @@ private fun BottomBar(selected: ScribTab, floating: Boolean, tabs: DockTabs, onS
         ) {
             Row(Modifier.fillMaxWidth()
                 .then(if (floating) Modifier else Modifier.navigationBarsPadding()).height(64.dp)) {
-                tabs.displayed.forEach { t ->
+                tabs.forEach { t ->
                     val on = t == selected
                     val select = withTapFeedback { onSelect(t) }
                     val columnInteraction = remember { MutableInteractionSource() }
@@ -1648,12 +1521,7 @@ private fun BottomBar(selected: ScribTab, floating: Boolean, tabs: DockTabs, onS
 }
 
 @Composable
-private fun recordHint(remoteHost: String?): String =
-    if (remoteHost != null) stringResource(R.string.record_hint_remote, remoteHost)
-    else stringResource(R.string.grabadora_record_hint)
-
-@Composable
-private fun AppBar(onAbout: () -> Unit, showAbout: Boolean) {
+private fun AppBar(onSettings: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 8.dp, bottom = 12.dp),
@@ -1667,13 +1535,30 @@ private fun AppBar(onAbout: () -> Unit, showAbout: Boolean) {
         Spacer(Modifier.width(9.dp))
         Text(stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, letterSpacing = (-0.6).sp)
         Spacer(Modifier.weight(1f))
-        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
-            if (showAbout) {
-                TactileTextButton(onClick = onAbout, modifier = Modifier.testTag("scrib/appbar/about")) {
-                    Text(stringResource(R.string.about), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
-                }
-            }
+        TactileIconButton(onClick = onSettings, modifier = Modifier.testTag("grabadora/settings")) {
+            Icon(
+                painterResource(R.drawable.ic_tab_settings), stringResource(R.string.nav_settings),
+                Modifier.size(24.dp), tint = cs.onSurfaceVariant
+            )
         }
+    }
+}
+
+@Composable
+private fun SettingsBar(title: String, onBack: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, end = 16.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TactileIconButton(onClick = onBack) {
+            Icon(
+                painterResource(R.drawable.ic_grabadora_back), stringResource(R.string.grabadora_back_label),
+                Modifier.size(24.dp), tint = cs.onBackground
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = cs.onBackground)
     }
 }
 
@@ -1887,81 +1772,6 @@ private fun StatusBox(msg: String, error: Boolean) {
         )
     }
 }
-
-@Composable
-private fun RecordButton(onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.primary, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .testTag("scrib/record/button").clickableRow(RoundedCornerShape(16.dp), onClick)
-    ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-        ) {
-            Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(cs.onPrimary))
-            Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.record_and_transcribe), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onPrimary)
-        }
-    }
-}
-
-@Composable
-private fun RecordingDialog(r: RecordingUi, remoteHost: String?, onStop: () -> Unit, onCancel: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    AlertDialog(
-        // Neither a tap outside nor Back may drop a take by accident: the two buttons are the way out.
-        onDismissRequest = {},
-        title = { Text(stringResource(if (r.finishing) R.string.notif_transcribing else R.string.recording)) },
-        text = {
-            Column {
-                Text(
-                    elapsed(r.elapsedMs), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.Monospace, color = cs.onSurface
-                )
-                Spacer(Modifier.height(14.dp))
-                LevelMeter(r.levels)
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    if (remoteHost != null) stringResource(R.string.record_hint_remote, remoteHost)
-                    else stringResource(if (r.live) R.string.record_hint_background else R.string.grabadora_record_hint),
-                    fontSize = 12.5.sp, color = cs.onSurfaceVariant, lineHeight = 17.sp
-                )
-                if (r.text.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(r.text.takeLast(800), maxLines = 8, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        },
-        confirmButton = {
-            TactileTextButton(onClick = onStop, enabled = !r.finishing) { Text(stringResource(R.string.action_stop)) }
-        },
-        dismissButton = { TactileTextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } }
-    )
-}
-
-// The app's own bars, driven by the microphone: one per sampled level, newest on the right, and a
-// square root so ordinary speech still moves them.
-@Composable
-private fun LevelMeter(levels: List<Float>) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().height(34.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        for (i in 0 until METER_BARS) {
-            val level = levels.getOrElse(levels.size - METER_BARS + i) { 0f }
-            val height = 3.dp + 29.dp * sqrt(level.coerceIn(0f, 1f))
-            Box(
-                Modifier.weight(1f).height(height).clip(RoundedCornerShape(2.dp))
-                    .background(cs.primary.copy(alpha = if (level > 0f) 1f else 0.35f))
-            )
-        }
-    }
-}
-
-private const val METER_BARS = 28
 
 private fun elapsed(ms: Long): String {
     val seconds = (ms / 1000).coerceAtLeast(0)
@@ -2309,7 +2119,7 @@ private fun TranscriptionDialog(
         return
     }
     AlertDialog(
-        onDismissRequest = { if (!t.running) onClose() },
+        onDismissRequest = onClose,
         title = {
             Column {
                 Text(t.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -81,7 +81,13 @@ data class RecordingUi(
     val levels: List<Float>,
     val text: String = "",
     val finishing: Boolean = false,
-    val live: Boolean = false
+    val live: Boolean = false,
+    val paused: Boolean = false,
+    // Whether the text is being written during the take or has to wait until it ends.
+    val transcribing: Boolean = false,
+    val title: String? = null,
+    // The history entry, once the audio is safely there.
+    val historyId: String? = null
 )
 
 data class TranscribeUi(
@@ -536,7 +542,9 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         denoise: Boolean = false
     ) {
         if (items.isEmpty()) return
-        TranscriptionRun.startFiles(ctx, items.map { (uri, name) -> uri to (name ?: "audio") }, range, denoise)
+        if (!TranscriptionRun.startFiles(ctx, items.map { (uri, name) -> uri to (name ?: "audio") }, range, denoise)) {
+            toast(R.string.grabadora_busy)
+        }
     }
 
     fun benchmarkFile(uri: Uri, displayName: String?) {
@@ -659,7 +667,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startRecording() {
         if (_recording.value != null || RecordingForegroundService.state.value != null ||
-            TranscriptionRun.running || BenchmarkBatchGate.isActive) return
+            BenchmarkBatchGate.isActive) return
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             toast(R.string.record_denied); return
         }
@@ -667,6 +675,9 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         if (RecordingForegroundService.localRecording(ctx)) {
             RecordingForegroundService.start(ctx)
             return
+        }
+        if (TranscriptionRun.running) {
+            toast(R.string.grabadora_busy); return
         }
         val file = File(recordingsDir(), str(R.string.record_name, stamp()) + RECORDING_EXTENSION)
         try {
@@ -707,6 +718,10 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         }
         TranscriptionRun.start(ctx, Uri.fromFile(file), file.nameWithoutExtension, source = null, onFinished = { file.delete() })
     }
+
+    fun pauseRecording(paused: Boolean) = RecordingForegroundService.setPaused(paused)
+
+    fun renameRecording(title: String) = RecordingForegroundService.rename(title)
 
     fun cancelRecording() {
         if (RecordingForegroundService.state.value != null) {

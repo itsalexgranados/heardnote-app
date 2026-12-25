@@ -18,6 +18,9 @@ transcription. Its own documentation is in [SCRIB.md](SCRIB.md).
   by a crash is recovered the next time the app opens.
 - Each recording has a player: tap a sentence to hear it, follow the text as it
   plays, and save the audio elsewhere.
+- The app opens on your recordings, grouped by day, with a search over names and
+  texts. Scrib's remaining tabs moved into the settings.
+- A recording can be paused and resumed, and the microphone is released meanwhile.
 - Phones with enough memory are offered Parakeet as their first model.
 - Android's automatic cloud backup is off, so recordings stay on the phone.
 

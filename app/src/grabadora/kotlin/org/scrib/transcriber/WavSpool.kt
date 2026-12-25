@@ -30,6 +30,9 @@ class WavSpool(private val part: File) : MicrophoneSink {
         out.write(header(0))
     }
 
+    // What has been recorded so far, without the pauses.
+    val recordedMs: Long get() = synchronized(lock) { written } * 1000L / BYTES_PER_SECOND
+
     override fun write(pcm: ByteArray, length: Int) {
         synchronized(lock) {
             if (finished) return

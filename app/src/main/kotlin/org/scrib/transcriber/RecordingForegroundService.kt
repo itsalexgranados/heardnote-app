@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.SystemClock
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,12 +30,14 @@ class RecordingForegroundService : Service() {
     private var inForeground = false
     private var reserved = false
 
-    private class Take(val startedAt: Long, val name: String, val model: String?) {
+    private class Take(val name: String, val model: String?) {
         lateinit var spool: WavSpool
         var stream: AudioStream? = null
         var capture: MicrophoneStream? = null
         var stopping = false
         var interrupted = false
+        var paused = false
+        @Volatile var title: String? = null
         var text = ""
         @Volatile var level = 0f
         val segments = mutableListOf<TranscriptSegment>()
@@ -55,6 +56,8 @@ class RecordingForegroundService : Service() {
         when (intent?.action) {
             START -> if (take == null) begin()
             STOP -> finish()
+            PAUSE -> pause(true)
+            RESUME -> pause(false)
             else -> if (take == null) shutDown()
         }
         return START_NOT_STICKY
@@ -67,16 +70,17 @@ class RecordingForegroundService : Service() {
                 NotificationChannel(CHANNEL, getString(R.string.recording), NotificationManager.IMPORTANCE_LOW)
             )
             if (Build.VERSION.SDK_INT >= 30) {
-                startForeground(ID, notification(false), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                startForeground(ID, notification(null), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             } else {
-                startForeground(ID, notification(false))
+                startForeground(ID, notification(null))
             }
             inForeground = true
             // Re-check after the activity hands us the start. Never stream to a remote endpoint.
-            check(localRecording(this) && TranscriptionRun.reserveLiveRecording())
-            reserved = true
+            check(localRecording(this))
+            // While the model is busy with a file there is no text during the take, only audio.
+            reserved = TranscriptionRun.reserveLiveRecording()
+            check(reserved || !BenchmarkBatchGate.isActive)
             val current = Take(
-                SystemClock.elapsedRealtime(),
                 getString(R.string.record_name, SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.ROOT).format(Date())),
                 ModelManager.activeDisplayName(this)
             )
@@ -84,7 +88,8 @@ class RecordingForegroundService : Service() {
             current.spool = WavSpool(RecordingLibrary.newPart(this))
             mutableState.value = RecordingUi(0, emptyList(), live = true)
             // Without a model there is still a recording to make; its text can come later.
-            if (!ModelManager.transcribeAfterStop(this)) runCatching { transcribe(current) }
+            if (reserved && !ModelManager.transcribeAfterStop(this)) runCatching { transcribe(current) }
+            mutableState.value = mutableState.value?.copy(transcribing = current.stream != null)
             val capture = MicrophoneStream(
                 this,
                 current.spool,
@@ -146,11 +151,16 @@ class RecordingForegroundService : Service() {
             return
         }
         val entry = runCatching {
-            TranscriptHistory.saveRecording(this, current.name, current.spool.finish().name, System.currentTimeMillis())
+            TranscriptHistory.saveRecording(this, current.name, current.spool.finish().name, System.currentTimeMillis(), current.title)
         }.getOrNull()
         current.entry = entry
         TranscriptionRun.historyChanged()
-        main.post { if (take === current) settleWhenReady(current) }
+        main.post {
+            if (take === current) {
+                mutableState.value = mutableState.value?.copy(historyId = entry?.id)
+                settleWhenReady(current)
+            }
+        }
     }
 
     private fun settleWhenReady(current: Take) {
@@ -168,10 +178,25 @@ class RecordingForegroundService : Service() {
         if (take !== current || current.stopping) return
         val previous = mutableState.value ?: return
         mutableState.value = previous.copy(
-            elapsedMs = SystemClock.elapsedRealtime() - current.startedAt,
-            levels = (previous.levels + current.level).takeLast(28)
+            elapsedMs = current.spool.recordedMs,
+            levels = if (current.paused) previous.levels else (previous.levels + current.level).takeLast(LIVE_LEVELS)
         )
         main.postDelayed({ poll(current) }, 100L)
+    }
+
+    private fun pause(paused: Boolean) {
+        val current = take ?: return
+        if (current.stopping || current.paused == paused) return
+        current.paused = paused
+        current.capture?.setPaused(paused)
+        mutableState.value = mutableState.value?.copy(paused = paused)
+        getSystemService(NotificationManager::class.java).notify(ID, notification(current))
+    }
+
+    private fun title(title: String) {
+        val current = take ?: return
+        current.title = title.trim().ifBlank { null }
+        mutableState.value = mutableState.value?.copy(title = current.title)
     }
 
     private fun finish() {
@@ -179,11 +204,11 @@ class RecordingForegroundService : Service() {
         if (current.stopping) return
         current.stopping = true
         mutableState.value = mutableState.value?.copy(
-            elapsedMs = SystemClock.elapsedRealtime() - current.startedAt,
+            elapsedMs = current.spool.recordedMs,
             finishing = true
         )
         current.capture?.stop()
-        getSystemService(NotificationManager::class.java).notify(ID, notification(true))
+        getSystemService(NotificationManager::class.java).notify(ID, notification(current))
     }
 
     private fun report(current: Take) = object : ITranscriptionCallback.Stub() {
@@ -312,7 +337,9 @@ class RecordingForegroundService : Service() {
         instance = this
     }
 
-    private fun notification(finishing: Boolean): Notification {
+    private fun notification(current: Take?): Notification {
+        val finishing = current?.stopping == true
+        val paused = current?.paused == true
         val open = PendingIntent.getActivity(
             this, ID, Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -320,26 +347,41 @@ class RecordingForegroundService : Service() {
         )
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle(getString(if (finishing) R.string.notif_transcribing else R.string.recording))
+            .setContentTitle(getString(
+                when {
+                    finishing -> R.string.notif_transcribing
+                    paused -> R.string.grabadora_paused
+                    else -> R.string.recording
+                }
+            ))
             .setContentIntent(open)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
         if (!finishing) {
-            val stop = PendingIntent.getService(
-                this, ID, Intent(this, RecordingForegroundService::class.java).setAction(STOP),
-                PendingIntent.FLAG_IMMUTABLE
+            builder.addAction(
+                if (paused) action(R.string.grabadora_resume, RESUME) else action(R.string.grabadora_pause, PAUSE)
             )
-            builder.addAction(Notification.Action.Builder(null, getString(R.string.action_stop), stop).build())
+            builder.addAction(action(R.string.action_save, STOP))
         }
         return builder.build()
     }
+
+    private fun action(label: Int, action: String): Notification.Action = Notification.Action.Builder(
+        null, getString(label),
+        PendingIntent.getService(
+            this, ID, Intent(this, RecordingForegroundService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+    ).build()
 
     companion object {
         private const val ID = 2
         private const val CHANNEL = "live_recording"
         private const val FEED_BYTES = 3200
         private const val START = "org.scrib.transcriber.START_RECORDING"
+        private const val PAUSE = "org.scrib.transcriber.PAUSE_RECORDING"
+        private const val RESUME = "org.scrib.transcriber.RESUME_RECORDING"
         private const val STOP = "org.scrib.transcriber.STOP_RECORDING"
         private val mutableState = MutableStateFlow<RecordingUi?>(null)
         val state: StateFlow<RecordingUi?> = mutableState
@@ -359,6 +401,8 @@ class RecordingForegroundService : Service() {
         }
 
         fun stop() { instance?.finish() }
+        fun setPaused(paused: Boolean) { instance?.pause(paused) }
+        fun rename(title: String) { instance?.title(title) }
         fun cancel() { instance?.abort() }
     }
 }

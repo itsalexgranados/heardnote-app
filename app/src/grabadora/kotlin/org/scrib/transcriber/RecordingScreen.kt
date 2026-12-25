@@ -92,6 +92,7 @@ internal fun playbackClock(ms: Long): String {
 internal fun RecordingScreen(
     entry: TranscriptHistory.Entry,
     audio: File,
+    playOnOpen: Boolean,
     canTranscribe: Boolean,
     onTranscribe: () -> Unit,
     onOpenText: () -> Unit,
@@ -113,6 +114,12 @@ internal fun RecordingScreen(
             lifecycle.removeObserver(observer)
             player.close()
         }
+    }
+    // Once per visit, not again after a rotation.
+    var started by rememberSaveable(entry.id) { mutableStateOf(!playOnOpen) }
+    LaunchedEffect(player) {
+        if (!started) player.playFrom(0)
+        started = true
     }
     LaunchedEffect(player, player.playing) {
         while (player.playing) {

@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
                         recording = recording,
                         onStartRecording = vm::startRecording,
                         onStopRecording = vm::stopRecording,
+                        onPauseRecording = vm::pauseRecording,
+                        onRenameRecording = vm::renameRecording,
                         onCancelRecording = vm::cancelRecording,
                         transcription = transcription,
                         onTranscribeFiles = vm::transcribeFiles,

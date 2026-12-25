@@ -28,6 +28,12 @@ class MicrophoneStream(
     @Volatile
     private var stopped = false
 
+    private val pause = Object()
+
+    // Written under pause.
+    @Volatile
+    private var paused = false
+
     // False when the microphone could not be opened at all — denied, or held by another app.
     fun start(): Boolean {
         val minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
@@ -68,12 +74,32 @@ class MicrophoneStream(
             return
         }
         stopped = true
+        synchronized(pause) { pause.notifyAll() }
         try {
             recorder?.stop()
         } catch (ignore: Exception) {
         } finally {
             releaseFocus()
         }
+    }
+
+    // Paused means closed: the system's microphone indicator goes off and other apps may use it.
+    fun setPaused(value: Boolean) = synchronized(pause) {
+        paused = value
+        pause.notifyAll()
+    }
+
+    private fun rest(record: AudioRecord) {
+        record.stop()
+        releaseFocus()
+        onLevel(0f)
+        synchronized(pause) {
+            while (paused && !stopped) pause.wait()
+        }
+        if (stopped) return
+        focus = RecordingAudioFocus.acquire(context)
+        record.startRecording()
+        check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
     }
 
     private fun releaseFocus() {
@@ -86,6 +112,10 @@ class MicrophoneStream(
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val buffer = ByteArray(CHUNK_BYTES)
             while (!stopped) {
+                if (paused) {
+                    rest(record)
+                    continue
+                }
                 val read = record.read(buffer, 0, buffer.size)
                 if (read <= 0) {
                     if (read == 0) {

@@ -21,7 +21,7 @@ object TranscriptHistory {
     )
 
     // A recording is kept before it is transcribed; its text joins the same entry later.
-    fun saveRecording(context: Context, name: String, audio: String, recordedAtMs: Long): Entry {
+    fun saveRecording(context: Context, name: String, audio: String, recordedAtMs: Long, title: String? = null): Entry {
         val entry = Entry(
             id = java.util.UUID.randomUUID().toString(),
             savedAtMs = recordedAtMs,
@@ -29,6 +29,7 @@ object TranscriptHistory {
             modelName = null,
             text = "",
             segments = emptyList(),
+            title = title,
             audio = audio
         )
         write(context, entry)

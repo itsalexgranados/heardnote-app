@@ -53,8 +53,8 @@
     <string name="history_rename">Rename</string>
     <string name="history_rename_title">Rename recording</string>
     <string name="quick_access_title">Quick access</string>
-    <string name="quick_access_add">Add to Home</string>
-    <string name="quick_access_remove">Remove from Home</string>
+    <string name="quick_access_add">Add to quick access</string>
+    <string name="quick_access_remove">Remove from quick access</string>
     <string name="record_and_transcribe">Record and transcribe</string>
     <string name="transcribe_audio_file">Transcribe an audio or video file</string>
     <string name="transcribe_audio_range">Transcribe a time range</string>
@@ -371,7 +371,7 @@
     <string name="ime_restarting">Restarting…</string>
     <string name="ime_restart_edited">The dictated text has been edited. Stop and remove it manually.</string>
     <string name="transcribe_after_stop">Transcribe after recording</string>
-    <string name="transcribe_after_stop_sub">Record first, then recognize when you tap Stop. Background recording is available in live mode.</string>
+    <string name="transcribe_after_stop_sub">Record first, then recognize once you save. No text is shown during the recording.</string>
     <string name="ime_listening_deferred">Recording until you stop…</string>
     <string name="dict_numbers_title">English number formatting</string>
     <string name="dict_numbers_body">Manual keyboard dictation only. Formats numbers, decimals, percentages and common times after Stop; other languages and automatic listening are unchanged.</string>
