@@ -10,6 +10,9 @@
 - Opens that tab when you share audio or video from another app.
 - Finds the recordings of an earlier installation, or any other audio on the phone.
 - Shows the models on one page, grouped by the language they understand.
+- Groups the recordings by month, with the day of each one.
+- Draws the sound of every recording whole: leaving the list too soon could leave it
+  cut short or empty.
 - Fixes a crash when transcribing several short files in a row.
 
 ## 0.1.0

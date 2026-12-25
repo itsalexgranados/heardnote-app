@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
@@ -110,7 +111,7 @@ internal fun RecordingsTab(
     var filter by rememberSaveable { mutableStateOf(RecordingFilter.All) }
     val search = remember(history, filter) { RecordingSearch(history.filter(filter.matches)) }
     val shown = remember(search, query) { search.find(query) }
-    val days = remember(shown) { shown.groupBy { dayOf(it.savedAtMs) } }
+    val months = remember(shown) { shown.groupBy { YearMonth.from(dayOf(it.savedAtMs)) } }
     val focus = LocalFocusManager.current
     val earlier by RecordingFolder.earlier.collectAsState()
     // A recording being transcribed has to stay where its text will be written.
@@ -167,11 +168,11 @@ internal fun RecordingsTab(
                         }
                     }
                 }
-                days.forEach { (day, entries) ->
-                    item(key = "day:$day") {
+                months.forEach { (month, entries) ->
+                    item(key = "month:$month") {
                         Text(
-                            dayLabel(day), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp)
+                            monthLabel(month), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp)
                         )
                     }
                     itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
@@ -357,12 +358,17 @@ private fun RecordingRow(
             }
             return@Column
         }
-        Text(
-            excerpt.ifEmpty { stringResource(R.string.heardnote_no_text) }, fontSize = 14.sp, lineHeight = 19.sp,
-            color = if (excerpt.isEmpty()) cs.primary else cs.onSurfaceVariant,
-            maxLines = if (query.isBlank()) 1 else 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp, end = if (entry.audio == null) 0.dp else 12.dp)
-        )
+        Row(Modifier.padding(top = 2.dp, end = if (entry.audio == null) 0.dp else 12.dp)) {
+            Text(
+                dayLabel(dayOf(entry.savedAtMs)), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium,
+                color = cs.onSurface, maxLines = 1, modifier = Modifier.padding(end = 10.dp)
+            )
+            Text(
+                excerpt.ifEmpty { stringResource(R.string.heardnote_no_text) }, fontSize = 14.sp, lineHeight = 19.sp,
+                color = if (excerpt.isEmpty()) cs.primary else cs.onSurfaceVariant,
+                maxLines = if (query.isBlank()) 1 else 2, overflow = TextOverflow.Ellipsis
+            )
+        }
         if (entry.audio != null) Row(
             Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically
         ) {
@@ -432,14 +438,20 @@ private fun Progress(percent: Int) {
 private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
 @Composable
+private fun monthLabel(month: YearMonth): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val pattern = if (month.year == YearMonth.now().year) "LLLL" else "LLLL yyyy"
+    return DateTimeFormatter.ofPattern(pattern, locale).format(month).replaceFirstChar { it.titlecase(locale) }
+}
+
+// The month is already in the heading.
+@Composable
 private fun dayLabel(day: LocalDate): String {
     val locale = LocalConfiguration.current.locales[0]
     val today = LocalDate.now()
     if (day == today) return stringResource(R.string.heardnote_today)
     if (day == today.minusDays(1)) return stringResource(R.string.heardnote_yesterday)
-    val skeleton = if (day.year == today.year) "EEEEdMMMM" else "EEEEdMMMMyyyy"
-    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
-    return DateTimeFormatter.ofPattern(pattern, locale).format(day).replaceFirstChar { it.titlecase(locale) }
+    return DateTimeFormatter.ofPattern("EEE d", locale).format(day).replaceFirstChar { it.titlecase(locale) }
 }
 
 // Kept files never change, so each one is opened only once to learn how long it is.

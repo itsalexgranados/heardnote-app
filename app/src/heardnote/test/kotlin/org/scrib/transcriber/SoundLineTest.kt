@@ -31,6 +31,14 @@ class SoundLineTest {
     }
 
     @Test
+    fun quietOrNonstopSpeechIsNotSilence() {
+        // Somebody far from the phone, with a pause.
+        assertEquals(8, soundBars(levels(40 to 0.009f, 10 to 0.001f), 10).count { it > 0f })
+        // Somebody who hardly stops to breathe.
+        assertTrue(soundBars(FloatArray(200) { if (it % 10 == 0) 0.004f else if (it % 3 == 0) 0.02f else 0.05f }, 10).all { it > 0f })
+    }
+
+    @Test
     fun shortOrEmptyRecordingsStillFillTheLine() {
         assertEquals(SOUND_BARS, soundBars(levels(3 to 0.4f)).size)
         assertArrayEquals(FloatArray(10), soundBars(FloatArray(0), 10), 0f)

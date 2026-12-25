@@ -94,7 +94,7 @@ internal object AudioEdit {
         val spool = WavSpool(File(folder, UUID.randomUUID().toString() + ".wav" + WavSpool.PART_SUFFIX))
         try {
             ParcelFileDescriptor.open(audio, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                AudioDecoder.decodeToPcm16kMono(pfd, cancellation, context.cacheDir).use { decoded ->
+                decodeWhole(pfd, cancellation, context.cacheDir).use { decoded ->
                     val samples = decoded.samples.duplicate().order(ByteOrder.nativeOrder())
                     samples.position(0)
                     val floats = samples.asFloatBuffer()
