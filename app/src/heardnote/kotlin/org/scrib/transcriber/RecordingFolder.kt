@@ -37,6 +37,7 @@ internal object RecordingFolder {
     private const val FOUND = "folder-"
     private const val DEFAULT_NAME = "Voice Notes"
     private const val NOTES = "Transcripts"
+    private const val KEEP_TRANSCRIBED = "keepTranscribed"
     private val AUDIO = setOf("wav", "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "amr", "3gp", "mka")
 
     // Folders of the phone's own sounds.
@@ -90,9 +91,17 @@ internal object RecordingFolder {
     fun hasNotes(context: Context, folder: File): Boolean =
         File(folder, NOTES).isDirectory && document(context, folder) == null
 
-    // Where recordings are listed from: the folder in use and the ones found by the search.
+    // Whether files that were transcribed leave a light copy of their audio, or only their text.
+    fun keepsTranscribed(context: Context): Boolean = prefs(context).getBoolean(KEEP_TRANSCRIBED, true)
+
+    fun setKeepsTranscribed(context: Context, keep: Boolean) =
+        prefs(context).edit().putBoolean(KEEP_TRANSCRIBED, keep).apply()
+
+    // Where audio is listed from: the folder in use and the ones found by the search, each with
+    // the files transcribed into it.
     private fun folders(context: Context): List<File> =
-        (listOfNotNull(current(context)) + prefs(context).getStringSet(MORE, null).orEmpty().map(::File)).distinct()
+        (listOfNotNull(current(context)) + prefs(context).getStringSet(MORE, null).orEmpty().map(::File))
+            .flatMap { listOf(it, File(it, TRANSCRIBED)) }.distinct()
 
     fun add(context: Context, paths: List<String>) {
         val more = prefs(context).getStringSet(MORE, null).orEmpty() + paths - setOfNotNull(current(context)?.path)
@@ -189,14 +198,14 @@ internal object RecordingFolder {
 
     // Moves a finished file to the folder and returns how the history should refer to it. If that
     // fails for any reason the audio stays safe inside the app.
-    fun keep(context: Context, file: File, title: String?, atMs: Long): String {
-        val kept = copy(context, file, title, atMs) ?: return file.name
+    fun keep(context: Context, file: File, title: String?, atMs: Long, transcribed: Boolean = false): String {
+        val kept = copy(context, file, title, atMs, transcribed) ?: return file.name
         file.delete()
         return kept.path
     }
 
-    fun copy(context: Context, file: File, title: String?, atMs: Long): File? {
-        val folder = current(context) ?: return null
+    fun copy(context: Context, file: File, title: String?, atMs: Long, transcribed: Boolean = false): File? {
+        val folder = current(context)?.let { if (transcribed) File(it, TRANSCRIBED) else it } ?: return null
         val name = safeName(title) ?: SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date(atMs))
         val kept = write(folder, file, name) ?: writeDocument(context, folder, file, name) ?: return null
         runCatching { kept.setLastModified(atMs) }
@@ -225,6 +234,15 @@ internal object RecordingFolder {
     // Folders other than the shared ones can only be written through the permission the picker gave.
     private fun writeDocument(context: Context, folder: File, file: File, name: String): File? {
         val parent = document(context, folder) ?: return null
+        if (!folder.isDirectory) try {
+            DocumentsContract.createDocument(
+                context.contentResolver, document(context, folder.parentFile!!)!!,
+                DocumentsContract.Document.MIME_TYPE_DIR, folder.name
+            )
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "Couldn't create the folder", e)
+            return null
+        }
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "audio/*"
         val free = freeName(folder, name, file.extension)
         ours += File(folder, free).path
@@ -351,6 +369,17 @@ internal object RecordingFolder {
     private fun idOf(path: String): String = FOUND + MessageDigest.getInstance("SHA-256")
         .digest(path.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
 }
+
+// The folder, inside the one for recordings, with the audio of the files that were transcribed.
+internal const val TRANSCRIBED = "Transcribed audios"
+
+private fun inTranscribed(audio: String?) = audio != null && File(audio).parentFile?.name == TRANSCRIBED
+
+// Which of the two lists an entry belongs to. A recording that was picked as a file is in both.
+internal val TranscriptHistory.Entry.isTranscribed: Boolean get() = imported || inTranscribed(audio)
+
+internal val TranscriptHistory.Entry.isRecording: Boolean
+    get() = !inTranscribed(audio) && (!imported || audio?.startsWith("/") == true)
 
 // "primary:Documents/Voice Notes" and the like, as the folder picker names them.
 internal fun folderPath(documentId: String, primary: File): File? {

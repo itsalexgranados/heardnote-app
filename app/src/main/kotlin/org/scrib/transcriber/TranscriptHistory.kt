@@ -18,7 +18,9 @@ object TranscriptHistory {
         val title: String? = null,
         // The file in RecordingLibrary this text came from, when it was kept.
         val audio: String? = null,
-        val favorite: Boolean = false
+        val favorite: Boolean = false,
+        // Whether it came from a file that was picked, not from recording.
+        val imported: Boolean = false
     )
 
     // A recording is kept before it is transcribed; its text joins the same entry later.
@@ -64,7 +66,8 @@ object TranscriptHistory {
     fun save(context: Context, transcript: TranscribeUi): Entry {
         transcript.historyId?.let { find(context, it) }?.let { recording ->
             val transcribed = recording.copy(
-                modelName = transcript.modelName, text = transcript.text, segments = transcript.segments
+                modelName = transcript.modelName, text = transcript.text, segments = transcript.segments,
+                imported = recording.imported || transcript.sourceUri != null
             )
             write(context, transcribed)
             return transcribed
@@ -77,7 +80,8 @@ object TranscriptHistory {
             modelName = transcript.modelName,
             text = transcript.text,
             segments = transcript.segments,
-            audio = transcript.audio
+            audio = transcript.audio,
+            imported = transcript.sourceUri != null
         )
         write(context, entry)
         return entry
@@ -155,6 +159,7 @@ object TranscriptHistory {
                 .put(SEGMENTS, segments)
                 .put(AUDIO, entry.audio.orEmpty())
                 .put(FAVORITE, entry.favorite)
+                .put(IMPORTED, entry.imported)
             dir(context).mkdirs()
             file(context, entry.id).writeText(json.toString())
             RecordingLibrary.describe(context, entry.audio, json.toString())
@@ -200,7 +205,8 @@ object TranscriptHistory {
             segments = segments,
             title = json.optString(TITLE).takeIf { it.isNotBlank() },
             audio = audio,
-            favorite = json.optBoolean(FAVORITE)
+            favorite = json.optBoolean(FAVORITE),
+            imported = json.optBoolean(IMPORTED)
         )
     }
 
@@ -223,4 +229,5 @@ object TranscriptHistory {
     private const val AUDIO = "audio"
     private const val WORDS = "words"
     private const val FAVORITE = "favorite"
+    private const val IMPORTED = "imported"
 }

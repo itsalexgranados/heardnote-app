@@ -128,7 +128,6 @@ internal fun ScribScreen(
     onAddUrl: (String) -> Unit,
     onImport: (Uri, String?) -> Unit,
     onImportExternal: (Uri, String?) -> Unit,
-    onPickLanguage: (LanguageOption?) -> Unit,
     onSkipSilence: (Boolean) -> Unit,
     onTranscribeAfterStop: (Boolean) -> Unit,
     recording: RecordingUi?,
@@ -161,15 +160,12 @@ internal fun ScribScreen(
     )
     var tab by rememberSaveable { mutableStateOf(ScribTab.Home) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Main) }
-    var allModels by rememberSaveable { mutableStateOf(false) }
     fun openSettings(page: SettingsPage) {
-        allModels = false
         settingsPage = page
         tab = ScribTab.Settings
     }
     val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
-    var showLanguages by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var openHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var playOnOpen by remember { mutableStateOf(false) }
@@ -177,9 +173,6 @@ internal fun ScribScreen(
     var selection by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // A run shows its progress in the list; its own dialog opens on request or once it ends.
     var showRun by rememberSaveable { mutableStateOf(false) }
-    var modelFilter by rememberSaveable { mutableStateOf(ModelCatalogFilter.All) }
-    var modelsExpanded by remember { mutableStateOf(SectionState.standardModels(context)) }
-    var customExpanded by remember { mutableStateOf(SectionState.customModels(context)) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri, queryDisplayName(context, uri))
     }
@@ -211,24 +204,33 @@ internal fun ScribScreen(
 
     val goBack = {
         when {
-            tab == ScribTab.Settings && settingsPage == SettingsPage.Models && allModels -> allModels = false
             tab == ScribTab.Settings && settingsPage == SettingsPage.Models -> settingsPage = SettingsPage.Transcription
             tab == ScribTab.Settings && settingsPage != SettingsPage.Main -> settingsPage = SettingsPage.Main
             else -> tab = ScribTab.Home
         }
     }
     BackHandler(tab != ScribTab.Home) { goBack() }
-    LaunchedEffect(transcription?.running == true) {
-        if (transcription?.running == true) tab = ScribTab.Home else showRun = false
+    val recordings = remember(state.history) { state.history.filter { it.isRecording } }
+    val transcribed = remember(state.history) { state.history.filter { it.isTranscribed } }
+    // A file being transcribed shows its progress where its text will be.
+    val run = transcription?.takeIf { it.running }
+    val fileRun = run?.takeIf { it.historyId == null || transcribed.any { entry -> entry.id == it.historyId } }
+    val recordingRun = run?.takeIf { fileRun == null || recordings.any { entry -> entry.id == it.historyId } }
+    LaunchedEffect(run != null) {
+        if (run == null) showRun = false
+        else if (tab !in BOTTOM_TABS || recordingRun == null || fileRun == null) {
+            searching = false
+            tab = if (recordingRun != null) ScribTab.Home else ScribTab.File
+        }
     }
 
     Column(Modifier.fillMaxSize().background(cs.background)) {
         Column(Modifier.weight(1f).statusBarsPadding()) {
-            if (tab == ScribTab.Home && selection.isNotEmpty()) {
+            if (tab in BOTTOM_TABS && selection.isNotEmpty()) {
                 // The selection brings its own title and way back.
             } else if (tab in BOTTOM_TABS) {
                 AppBar(
-                    onSearch = if (tab == ScribTab.Home && state.history.isNotEmpty() && !searching) {
+                    onSearch = if ((if (tab == ScribTab.Home) recordings else transcribed).isNotEmpty() && !searching) {
                         { searching = true }
                     } else null,
                     onSettings = { openSettings(SettingsPage.Main) }
@@ -237,48 +239,36 @@ internal fun ScribScreen(
                 SettingsBar(stringResource(settingsPage.labelRes), onBack = goBack)
             }
             when (tab) {
-                ScribTab.Home, ScribTab.Record -> RecordingsTab(
-                    history = state.history,
-                    searching = searching,
-                    onSearching = { searching = it },
-                    run = transcription?.takeIf { it.running },
-                    finishing = recording?.takeIf { it.finishing },
-                    onRecord = { if (FirstSteps.canRecord(context)) onStartRecording() else explainMicrophone = true },
-                    onOpen = { entry, play -> playOnOpen = play; openHistoryId = entry.id },
-                    onOpenRun = { showRun = true },
-                    onCancelRun = onCancelTranscription,
-                    onCancelFinishing = onCancelRecording,
-                    selection = selection,
-                    onSelection = { selection = it },
-                    header = if (state.firstRun) {
-                        { NudgeCard(state, actions) }
-                    } else if (state.activeName == null) {
-                        { StatusCard(state, onOpenSettings = { openSettings(SettingsPage.Models) }) }
-                    } else null
-                )
-                ScribTab.File -> FileTab(
-                    state, actions,
-                    onOpenTab = { openSettings(SettingsPage.Models) },
-                    onPick = { audioPicker.launch(arrayOf("audio/*", "video/*")) }
-                )
+                ScribTab.Home, ScribTab.Record, ScribTab.File -> androidx.compose.runtime.key(tab == ScribTab.File) {
+                    val files = tab == ScribTab.File
+                    RecordingsTab(
+                        history = if (files) transcribed else recordings,
+                        transcribed = files,
+                        canAdd = if (files) run == null && recording == null && state.activeName != null else recording?.finishing != true,
+                        searching = searching,
+                        onSearching = { searching = it },
+                        run = if (files) fileRun else recordingRun,
+                        finishing = recording?.takeIf { it.finishing },
+                        onAdd = {
+                            if (files) audioPicker.launch(arrayOf("audio/*", "video/*"))
+                            else if (FirstSteps.canRecord(context)) onStartRecording() else explainMicrophone = true
+                        },
+                        onOpen = { entry, play -> playOnOpen = play; openHistoryId = entry.id },
+                        onOpenRun = { showRun = true },
+                        onCancelRun = onCancelTranscription,
+                        onCancelFinishing = onCancelRecording,
+                        selection = selection,
+                        onSelection = { selection = it },
+                        header = if (state.firstRun) {
+                            { NudgeCard(state, actions) }
+                        } else if (state.activeName == null) {
+                            { StatusCard(state, onOpenSettings = { openSettings(SettingsPage.Models) }) }
+                        } else null
+                    )
+                }
                 ScribTab.Settings -> SettingsTab(
                     state = state,
                     actions = actions,
-                    modelFilter = modelFilter,
-                    onModelFilter = { modelFilter = it },
-                    modelsExpanded = modelsExpanded,
-                    customExpanded = customExpanded,
-                    onToggleStandard = {
-                        val next = !modelsExpanded
-                        modelsExpanded = next
-                        SectionState.setStandardModels(context, next)
-                    },
-                    onToggleCustom = {
-                        val next = !customExpanded
-                        customExpanded = next
-                        SectionState.setCustomModels(context, next)
-                    },
-                    onPickLanguage = { showLanguages = true },
                     onAddCustom = { showAdd = true },
                     onImportBin = { picker.launch(arrayOf("*/*")) },
                     onImportExternal = { externalPicker.launch(arrayOf("*/*")) },
@@ -286,22 +276,20 @@ internal fun ScribScreen(
                     onSkipSilence = onSkipSilence,
                     onTranscribeAfterStop = onTranscribeAfterStop,
                     page = settingsPage,
-                    allModels = allModels,
-                    onAllModels = { allModels = it },
                     onPage = { settingsPage = it },
                     onAbout = onAbout,
                     onOpenDictionary = { openDictionary(context) }
                 )
             }
         }
-        if (tab in BOTTOM_TABS && !(tab == ScribTab.Home && selection.isNotEmpty())) BottomBar(tab, BOTTOM_TABS) { tab = it }
+        if (tab in BOTTOM_TABS && selection.isEmpty()) BottomBar(tab, BOTTOM_TABS) {
+            if (it != tab) searching = false
+            tab = it
+        }
     }
 
     if (showAdd) {
         AddUrlDialog(onDismiss = { showAdd = false }, onConfirm = { showAdd = false; onAddUrl(it) })
-    }
-    if (showLanguages) {
-        LanguageDialog(onDismiss = { showLanguages = false }, onPick = { showLanguages = false; onPickLanguage(it) })
     }
     val currentExternal = externalFile?.takeIf { recording == null && transcription == null }
     (currentExternal ?: rangeTarget)?.let { uri ->
@@ -334,8 +322,13 @@ internal fun ScribScreen(
         }
     }
     val opensPlayer = transcription?.let { it.historyId != null && it.error == null && it.batchTotal <= 1 } == true
+    // The files of a batch are left in the list, one after the other.
+    val listed = transcription?.let { !it.running && it.error == null && it.batchTotal > 1 && it.segments.isNotEmpty() } == true
+    LaunchedEffect(listed, transcription?.batchIndex) {
+        if (listed && transcription?.batchIndex == transcription?.batchTotal?.minus(1)) onDismissTranscription()
+    }
     if (recording == null && transcription != null &&
-        (if (transcription.running) showRun else !opensPlayer)
+        (if (transcription.running) showRun else !opensPlayer && !listed)
     ) {
         transcription.let { t ->
         TranscriptionDialog(
@@ -430,42 +423,9 @@ internal fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (Str
 }
 
 @Composable
-private fun FileTab(
-    state: ScribUiState,
-    actions: Actions,
-    onOpenTab: (ScribTab) -> Unit,
-    onPick: () -> Unit
-) {
-    if (state.firstRun) {
-        SingleCardColumn { NudgeCard(state, actions) }
-        return
-    }
-    val cs = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        TranscribeFileButton(stringResource(R.string.transcribe_audio_file), "scrib/transcribe/pick_file", onPick)
-        Text(
-            stringResource(R.string.transcribe_background_hint),
-            fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-            lineHeight = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-    }
-}
-
-@Composable
 private fun SettingsTab(
     state: ScribUiState,
     actions: Actions,
-    modelFilter: ModelCatalogFilter,
-    onModelFilter: (ModelCatalogFilter) -> Unit,
-    modelsExpanded: Boolean,
-    customExpanded: Boolean,
-    onToggleStandard: () -> Unit,
-    onToggleCustom: () -> Unit,
-    onPickLanguage: () -> Unit,
     onAddCustom: () -> Unit,
     onImportBin: () -> Unit,
     onImportExternal: () -> Unit,
@@ -473,15 +433,13 @@ private fun SettingsTab(
     onSkipSilence: (Boolean) -> Unit,
     onTranscribeAfterStop: (Boolean) -> Unit,
     page: SettingsPage,
-    allModels: Boolean,
-    onAllModels: (Boolean) -> Unit,
     onPage: (SettingsPage) -> Unit,
     onAbout: () -> Unit,
     onOpenDictionary: () -> Unit
 ) {
-    val cs = MaterialTheme.colorScheme
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(page, allModels) { list.scrollToItem(0) }
+    val models = rememberModelsPage()
+    LaunchedEffect(page) { list.scrollToItem(0) }
     LazyColumn(
         Modifier.fillMaxSize(), state = list,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp)
@@ -512,6 +470,8 @@ private fun SettingsTab(
                         tag = "heardnote/settings/find", onClick = search
                     )
                 }
+                RowDivider()
+                KeepTranscribedEntry()
             }
             item {
                 SettingsSection(R.string.heardnote_section_app)
@@ -535,72 +495,17 @@ private fun SettingsTab(
             RowDivider()
             SkipSilenceEntry(state, onSkipSilence)
         }
-        if (page == SettingsPage.Models && !allModels) {
-            // What the phone already has and what suits it; the full catalogue is one tap away.
-            val rows = (state.standard + state.custom).filter {
-                it.recommended || it.state != RowState.NotDownloaded || it.id == FirstModel.PARAKEET
+        if (page == SettingsPage.Models) {
+            modelsPage(models, state, actions, onRequestDelete) {
+                if (state.statusMsg.isNotEmpty()) StatusBox(state.statusMsg, state.statusError)
             }
-            items(rows, key = { "short:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-            item {
-                SettingsRow(stringResource(R.string.lang_entry_title), stringResource(R.string.lang_entry_sub), onClick = onPickLanguage)
-                RowDivider()
-                SettingsRow(stringResource(R.string.heardnote_all_models), stringResource(R.string.heardnote_all_models_sub)) { onAllModels(true) }
-            }
-            if (state.statusMsg.isNotEmpty()) item { StatusBox(state.statusMsg, state.statusError) }
-        }
-        if (page == SettingsPage.Models && allModels) {
-            item {
-                Text(
-                    stringResource(R.string.models_explainer),
-                    fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                    lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 14.dp)
-                )
-            }
-            item { ModelCatalogFilters(modelFilter, onModelFilter) }
-            if (modelFilter == ModelCatalogFilter.All) {
-                item { StandardHeader(expanded = modelsExpanded, onToggle = onToggleStandard) }
-                if (modelsExpanded) {
-                    items(state.standard, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-                }
-            } else {
-                val matches = (state.standard + state.custom).filter(modelFilter::matches)
-                if (matches.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.catalog_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
-                        )
-                    }
-                }
-                items(matches, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-            }
-            if (modelFilter == ModelCatalogFilter.All) {
-                item { CustomHeader(expanded = customExpanded, onToggle = onToggleCustom) }
-                if (customExpanded) {
-                    if (state.custom.isEmpty()) {
-                        item {
-                            Text(
-                                stringResource(R.string.custom_empty),
-                                fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
-                                lineHeight = 19.sp, modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
-                    } else {
-                        items(state.custom, key = { "catalog:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-                    }
-                }
-            }
-            item {
-                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "yours") {
+                SettingsSection(R.string.heardnote_models_yours)
+                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddButton("+", stringResource(R.string.add_from_hf), onAddCustom)
                     AddButton("↥", stringResource(R.string.import_bin), onImportBin)
                     AddButton("↧", stringResource(R.string.import_external), onImportExternal)
                 }
-            }
-            if (state.statusMsg.isNotEmpty()) {
-                item { StatusBox(state.statusMsg, state.statusError) }
             }
         }
     }
@@ -621,6 +526,19 @@ private fun SpokenLanguageEntry() {
         open = false
         code = it
         if (it.isEmpty()) ModelManager.clearLanguage(context) else ModelManager.setLanguage(context, it)
+    }
+}
+
+@Composable
+private fun KeepTranscribedEntry() {
+    val context = LocalContext.current
+    var keep by remember { mutableStateOf(RecordingFolder.keepsTranscribed(context)) }
+    SettingsToggle(
+        stringResource(R.string.heardnote_keep_transcribed),
+        stringResource(if (keep) R.string.heardnote_keep_transcribed_on else R.string.heardnote_keep_transcribed_off), keep
+    ) {
+        keep = it
+        RecordingFolder.setKeepsTranscribed(context, it)
     }
 }
 
@@ -683,17 +601,7 @@ private fun AppThemeEntry() {
 }
 
 @Composable
-private fun SingleCardColumn(content: @Composable () -> Unit) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
-    ) {
-        item { content() }
-    }
-}
-
-@Composable
-private fun SettingsSection(title: Int) {
+internal fun SettingsSection(title: Int) {
     Text(
         stringResource(title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 4.dp)
@@ -935,71 +843,6 @@ private fun PrivacyLine(textColor: Color, topBorder: Boolean) {
 }
 
 @Composable
-internal fun SectionHeader(
-    title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    top: Dp = 0.dp,
-    trailing: @Composable () -> Unit = {},
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().padding(top = top, bottom = 8.dp)
-            .clip(RoundedCornerShape(18.dp)).clickable(onClick = withTapFeedback(onToggle))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chevron(expanded = expanded, color = cs.onSurfaceVariant)
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = cs.onSurfaceVariant)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            trailing()
-        }
-    }
-}
-
-@Composable
-private fun StandardHeader(expanded: Boolean, onToggle: () -> Unit) {
-    SectionHeader(
-        title = stringResource(R.string.standard_models),
-        expanded = expanded,
-        onToggle = onToggle
-    )
-}
-
-@Composable
-private fun CustomHeader(expanded: Boolean, onToggle: () -> Unit) {
-    SectionHeader(
-        title = stringResource(R.string.custom_models),
-        expanded = expanded,
-        onToggle = onToggle,
-        top = 8.dp,
-    )
-}
-
-@Composable
-internal fun Chevron(expanded: Boolean, color: Color) {
-    // Next to all-caps text the ink sits above the line-box center, so the mark is nudged up
-    // to meet the caps rather than the box.
-    Canvas(Modifier.size(12.dp).offset(y = -1.dp)) {
-        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val path = Path().apply {
-            if (expanded) {
-                moveTo(size.width * 0.15f, size.height * 0.35f)
-                lineTo(size.width * 0.5f, size.height * 0.7f)
-                lineTo(size.width * 0.85f, size.height * 0.35f)
-            } else {
-                moveTo(size.width * 0.35f, size.height * 0.15f)
-                lineTo(size.width * 0.7f, size.height * 0.5f)
-                lineTo(size.width * 0.35f, size.height * 0.85f)
-            }
-        }
-        drawPath(path, color, style = stroke)
-    }
-}
-
-@Composable
 private fun AddButton(glyph: String, label: String, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -1032,23 +875,6 @@ private fun StatusBox(msg: String, error: Boolean) {
 private fun elapsed(ms: Long): String {
     val seconds = (ms / 1000).coerceAtLeast(0)
     return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
-}
-
-@Composable
-private fun TranscribeFileButton(label: String, tag: String, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.primaryContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .testTag(tag).clickableRow(RoundedCornerShape(16.dp), onClick)
-    ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-        ) {
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
-        }
-    }
 }
 
 // Choosing the stretch of a recording to transcribe. The container's own duration bounds the
@@ -1252,7 +1078,7 @@ private fun TranscriptionDialog(
     var reviewing by remember(t.fileName, t.startedAtElapsedMs) { mutableStateOf(false) }
     if (canReview && reviewing) {
         TranscriptReviewDialog(
-            source = TranscriptReviewSource(t.fileName, t.modelName, t.fileName, t.text),
+            source = TranscriptReviewSource(t.fileName, t.modelName, t.fileName, t.text, imported = t.sourceUri != null),
             onClose = { reviewing = false },
             onSaveCopy = onSaveReviewedCopy
         )
@@ -1381,7 +1207,7 @@ private fun HistoryEntryDialog(
     var reviewing by remember(entry.id) { mutableStateOf(false) }
     if (reviewing) {
         TranscriptReviewDialog(
-            source = TranscriptReviewSource(entry.fileName, entry.modelName, displayName, entry.text),
+            source = TranscriptReviewSource(entry.fileName, entry.modelName, displayName, entry.text, imported = !entry.isRecording),
             onClose = { reviewing = false },
             onSaveCopy = onSaveReviewedCopy
         )
@@ -1534,41 +1360,6 @@ private fun SkipSilenceEntry(state: ScribUiState, onToggle: (Boolean) -> Unit) {
             else -> stringResource(R.string.heardnote_silence_sub)
         },
         checked = state.skipSilence && usable, enabled = !busy && usable, dimmed = !usable, onToggle = onToggle
-    )
-}
-
-@Composable
-private fun LanguageDialog(onDismiss: () -> Unit, onPick: (LanguageOption?) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.your_language)) },
-        text = {
-            Column {
-                Text(
-                    stringResource(R.string.lang_dialog_hint),
-                    fontSize = 12.5.sp, color = cs.onSurfaceVariant, lineHeight = 17.sp
-                )
-                Spacer(Modifier.height(6.dp))
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    Column(
-                        Modifier.fillMaxWidth().clickableRow(RectangleShape) { onPick(null) }.padding(vertical = 10.dp)
-                    ) {
-                        Text(stringResource(R.string.lang_auto), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-                        Text(stringResource(R.string.lang_auto_sub), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant)
-                    }
-                    LanguageCatalog.LANGUAGES.forEach { lang ->
-                        Column(
-                            Modifier.fillMaxWidth().clickableRow(RectangleShape) { onPick(lang) }.padding(vertical = 10.dp)
-                        ) {
-                            Text(stringResource(lang.nameRes), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-                            Text(stringResource(lang.noteRes), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TactileTextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } }
     )
 }
 

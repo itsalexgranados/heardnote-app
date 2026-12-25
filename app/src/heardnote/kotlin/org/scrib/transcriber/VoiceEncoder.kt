@@ -8,6 +8,7 @@ import android.media.MediaMuxer
 import android.util.Log
 import java.io.File
 import java.io.IOException
+import java.nio.ByteOrder
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
@@ -17,6 +18,7 @@ internal object VoiceEncoder {
     private const val SAMPLE_RATE = 16_000
     private const val BYTES_PER_SECOND = SAMPLE_RATE * 2L
     private const val BIT_RATE = 64_000
+    const val BYTES_PER_MS = BIT_RATE / 8_000
     private const val WAIT_US = 10_000L
     private const val FRAME_US = 1024L * 1_000_000L / SAMPLE_RATE
 
@@ -123,13 +125,34 @@ internal object VoiceEncoder {
     }
 
     // Null when it could not be done, and then the original has to stay.
-    fun compress(wav: File, target: File): File? {
-        try {
-            val bytes = wav.inputStream().buffered(1 shl 16).use { input ->
-                input.skip(WavSpool.HEADER_BYTES)
-                encode(target) { input.read(it) }
+    fun compress(wav: File, target: File): File? = compress(target, wav.length() - WavSpool.HEADER_BYTES) {
+        wav.inputStream().buffered(1 shl 16).use { input ->
+            input.skip(WavSpool.HEADER_BYTES)
+            encode(target) { input.read(it) }
+        }
+    }
+
+    fun compress(audio: DecodedAudio, target: File): File? {
+        val samples = audio.samples.duplicate().order(ByteOrder.nativeOrder()).apply { rewind() }.asFloatBuffer()
+        var left = audio.sampleCount
+        return compress(target, left * 2L) {
+            encode(target) { buffer ->
+                val count = minOf(left, buffer.size / 2)
+                for (i in 0 until count) {
+                    val sample = (samples.get() * 32767f).toInt().coerceIn(-32768, 32767)
+                    buffer[2 * i] = sample.toByte()
+                    buffer[2 * i + 1] = (sample shr 8).toByte()
+                }
+                left -= count
+                if (count == 0) -1 else count * 2
             }
-            if (bytes == wav.length() - WavSpool.HEADER_BYTES && isComplete(target, bytes)) return target
+        }
+    }
+
+    private fun compress(target: File, expected: Long, encode: () -> Long): File? {
+        try {
+            val bytes = encode()
+            if (bytes == expected && isComplete(target, bytes)) return target
             Log.w(LOG_TAG, "The compressed recording is not complete")
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Couldn't compress the recording", e)

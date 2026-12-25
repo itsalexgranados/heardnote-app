@@ -29,6 +29,22 @@ class RecordingFolderTest {
     }
 
     @Test
+    fun recordingsAndTranscribedFilesHaveTheirOwnList() {
+        fun lists(audio: String?, imported: Boolean) = TranscriptHistory.Entry(
+            "id", 0L, "name", null, "text", emptyList(), audio = audio, imported = imported
+        ).let { it.isRecording to it.isTranscribed }
+        val notes = "/storage/emulated/0/Documents/Voice Notes"
+        assertEquals(true to false, lists("$notes/a.m4a", false))
+        assertEquals(false to true, lists("$notes/$TRANSCRIBED/a.m4a", true))
+        // Found by a new installation, before anything is known about it.
+        assertEquals(false to true, lists("$notes/$TRANSCRIBED/a.m4a", false))
+        assertEquals(true to true, lists("$notes/a.m4a", true))
+        assertEquals(false to true, lists(null, true))
+        assertEquals(true to false, lists(null, false))
+        assertEquals(false to true, lists("inside.m4a", true))
+    }
+
+    @Test
     fun aTitleBecomesAFileName() {
         assertEquals("Reunión 10 30 lunes", safeName(" Reunión 10:30 / lunes. "))
         assertEquals("a b", safeName("a\nb"))

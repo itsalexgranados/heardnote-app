@@ -10,9 +10,11 @@ transcription, and its repository documents that part.
 
 ## What this fork changes
 
-- The audio of every recording is kept, and so is a copy of the audio files you
-  import. Scrib deletes a recording once it has its text. Imported videos keep
-  only their text.
+- The audio of every recording is kept. Scrib deletes a recording once it has its
+  text.
+- Files you transcribe have their own list, just like the recordings, and leave a
+  light copy of their sound in a `Transcribed audios` folder inside the one for
+  recordings. A setting keeps only the text instead.
 - Finished recordings go to `Documents/Voice Notes`, or to the folder you choose in
   the settings, with their texts in a `Transcripts` folder inside. They stay there
   if the app is uninstalled. Audio that is already in the folder is listed too.
@@ -37,8 +39,8 @@ transcription, and its repository documents that part.
 - The app has its own icon and colors.
 - Android's automatic cloud backup is off, so recordings stay on the phone.
 
-Recordings are saved as M4A (AAC), about 30 MB per hour. Audio you import keeps its
-own format.
+Recordings are saved as M4A (AAC), about 30 MB per hour. Files you
+transcribe are copied that way too, unless they are already about that small.
 
 ## Building
 

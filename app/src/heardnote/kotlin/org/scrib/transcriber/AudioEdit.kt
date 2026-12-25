@@ -168,7 +168,7 @@ internal object AudioEdit {
             entry.title ?: entry.fileName.removeSuffix("." + entry.audio.orEmpty().substringAfterLast('.'))
         )
         val audio = RecordingLibrary.keepRecording(
-            context, render(source, RecordingLibrary.newPart(context), kept), null, title, now
+            context, render(source, RecordingLibrary.newPart(context), kept), null, title, now, !entry.isRecording
         )
         val text = editText(entry.segments, kept)
         // A text with no timings can't follow the cut; it is kept as it was.

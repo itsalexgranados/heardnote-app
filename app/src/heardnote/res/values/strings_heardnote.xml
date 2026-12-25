@@ -68,8 +68,6 @@
     <string name="heardnote_edit_inexact">Saved as a new recording. A sentence was cut in half: transcribe it again to match the text to the audio.</string>
     <string name="heardnote_edit_saved">Saved as a new recording</string>
     <string name="heardnote_settings_model">Speech model</string>
-    <string name="heardnote_all_models">See all models</string>
-    <string name="heardnote_all_models_sub">Full catalogue and importing your own</string>
     <string name="heardnote_pick_model">Choose one in Settings to turn your recordings into text.</string>
     <string name="heardnote_nudge">No speech model yet. Choose one to turn your recordings into text. You can record meanwhile.</string>
     <string name="heardnote_choose_model">Choose a model</string>
@@ -158,5 +156,23 @@
     <plurals name="heardnote_find_count">
         <item quantity="one">%1$d audio file</item>
         <item quantity="other">%1$d audio files</item>
+    </plurals>
+    <string name="heardnote_transcribed_empty">The files you transcribe will show up here as their text is ready.</string>
+    <string name="heardnote_transcribe_files">Choose files</string>
+    <string name="heardnote_keep_transcribed">Keep audio of transcribed files</string>
+    <string name="heardnote_keep_transcribed_on">A light copy goes to Transcribed audios, in your recordings folder</string>
+    <string name="heardnote_keep_transcribed_off">Only the text is kept, inside the app</string>
+    <string name="heardnote_models_own">On this phone</string>
+    <string name="heardnote_models_by_language">Models by language</string>
+    <string name="heardnote_models_search">Search languages or models</string>
+    <string name="heardnote_models_other_languages">Other languages</string>
+    <string name="heardnote_models_yours">Your own model</string>
+    <string name="heardnote_languages_count">%1$d languages</string>
+    <string name="heardnote_only_language">Only %1$s</string>
+    <string name="heardnote_group_open">Expanded</string>
+    <string name="heardnote_group_closed">Collapsed</string>
+    <plurals name="heardnote_models_count">
+        <item quantity="one">%1$d model</item>
+        <item quantity="other">%1$d models</item>
     </plurals>
 </resources>

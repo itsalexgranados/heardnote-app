@@ -4,7 +4,8 @@ internal data class TranscriptReviewSource(
     val fileName: String,
     val modelName: String?,
     val title: String,
-    val text: String
+    val text: String,
+    val imported: Boolean = false
 ) {
     fun hasEdits(edited: String): Boolean = edited.isNotBlank() && edited != text
 
@@ -14,6 +15,6 @@ internal data class TranscriptReviewSource(
         text: String, id: String, savedAtMs: Long, title: String
     ): TranscriptHistory.Entry? {
         if (!hasEdits(text)) return null
-        return TranscriptHistory.Entry(id, savedAtMs, fileName, modelName, text, emptyList(), title)
+        return TranscriptHistory.Entry(id, savedAtMs, fileName, modelName, text, emptyList(), title, imported = imported)
     }
 }

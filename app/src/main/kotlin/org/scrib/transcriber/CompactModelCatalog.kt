@@ -1,10 +1,8 @@
 package org.scrib.transcriber
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,42 +28,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-internal enum class ModelCatalogFilter(val labelRes: Int) {
-    All(R.string.catalog_all),
-    Installed(R.string.catalog_installed),
-    Recommended(R.string.catalog_recommended);
-
-    fun matches(row: ModelRow): Boolean = when (this) {
-        All -> true
-        Installed -> row.state == RowState.Installed || row.state == RowState.Active
-        Recommended -> row.recommended
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ModelCatalogFilters(selected: ModelCatalogFilter, onSelect: (ModelCatalogFilter) -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        ModelCatalogFilter.entries.forEach { filter ->
-            FilterChip(
-                selected = filter == selected,
-                onClick = { onSelect(filter) },
-                label = { Text(stringResource(filter.labelRes)) },
-                modifier = Modifier.testTag("scrib/catalog/filter/${filter.name.lowercase()}")
-            )
-        }
-    }
-}
-
-@Composable
-internal fun CompactModelRow(row: ModelRow, actions: Actions, onRequestDelete: (String) -> Unit) {
+internal fun CompactModelRow(
+    row: ModelRow, actions: Actions, onRequestDelete: (String) -> Unit, recommended: Boolean = false
+) {
     val cs = MaterialTheme.colorScheme
     val active = row.state == RowState.Active
     val downloading = row.state == RowState.Downloading
@@ -75,7 +45,7 @@ internal fun CompactModelRow(row: ModelRow, actions: Actions, onRequestDelete: (
         if (row.custom) stringResource(R.string.badge_custom)
         else stringResource(R.string.size_mb, row.sizeMb),
         if (downloading && row.progress >= 0) stringResource(R.string.downloading_pct, row.progress) else null
-    ).distinct().joinToString(" · ")
+    ).distinct().joinToString(", ")
     val ink = if (active) cs.onPrimaryContainer else cs.onSurface
     val secondary = if (active) cs.onPrimaryContainer.copy(alpha = .8f) else cs.onSurfaceVariant
     val label = when (row.state) {
@@ -92,13 +62,25 @@ internal fun CompactModelRow(row: ModelRow, actions: Actions, onRequestDelete: (
         RowState.Active -> R.drawable.ic_check
     }
 
+    val act = {
+        when (row.state) {
+            RowState.NotDownloaded, RowState.Failed -> actions.onDownload(row.id)
+            RowState.Downloading -> actions.onCancel(row.id)
+            RowState.Installed -> actions.onUse(row.id)
+            RowState.Active -> Unit
+        }
+    }
+    // The whole row does what its icon says, except cancelling, which is easy to do by mistake.
+    val tap = if (active || downloading) Modifier
+    else Modifier.clickable(onClickLabel = stringResource(label), role = Role.Button, onClick = withTapFeedback(act))
+
     Column(Modifier.fillMaxWidth().testTag("scrib/catalog/model/${row.id}")) {
         Surface(
             color = if (active) cs.primaryContainer else cs.surface,
             shape = RoundedCornerShape(if (active) 12.dp else 0.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 12.dp, end = 2.dp),
+                Modifier.fillMaxWidth().then(tap).heightIn(min = 60.dp).padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -111,6 +93,10 @@ internal fun CompactModelRow(row: ModelRow, actions: Actions, onRequestDelete: (
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(metadata, style = MaterialTheme.typography.bodySmall, color = secondary)
+                    if (recommended) Text(
+                        stringResource(R.string.heardnote_recommended), style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold, color = cs.primary
+                    )
                     if (row.state == RowState.Failed) {
                         Text(
                             stringResource(R.string.row_download_failed),
@@ -128,24 +114,15 @@ internal fun CompactModelRow(row: ModelRow, actions: Actions, onRequestDelete: (
                         )
                     }
                 }
-                if (active) {
+                if (!downloading) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(icon), stringResource(label), tint = cs.primary)
-                    }
-                } else {
-                    TactileIconButton(onClick = {
-                        when (row.state) {
-                            RowState.NotDownloaded, RowState.Failed -> actions.onDownload(row.id)
-                            RowState.Downloading -> actions.onCancel(row.id)
-                            RowState.Installed -> actions.onUse(row.id)
-                            RowState.Active -> Unit
-                        }
-                    }) {
                         Icon(
                             painterResource(icon), stringResource(label),
                             tint = if (row.state == RowState.Failed) cs.error else cs.primary
                         )
                     }
+                } else {
+                    TactileIconButton(onClick = act) { Icon(painterResource(icon), stringResource(label), tint = cs.primary) }
                 }
                 if (row.state == RowState.Installed || active) {
                     ModelRowMenu(row, { actions.onTogglePinned(row.id) }, { onRequestDelete(row.id) })

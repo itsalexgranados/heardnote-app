@@ -1,5 +1,6 @@
 package org.scrib.transcriber
 
+import android.os.LocaleList
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,14 @@ internal fun findLanguages(codes: List<String>, query: String, locale: Locale): 
     }
 }
 
+// The phone's own languages come first, then the rest by name.
+internal fun languageCodes(locales: LocaleList): List<String> {
+    val collator = Collator.getInstance(locales[0])
+    val rest = (LanguageCatalog.LANGUAGES.map { it.code } + ModelCatalog.PARAKEET_LANGUAGES)
+        .sortedWith { a, b -> collator.compare(languageName(a, locales[0]), languageName(b, locales[0])) }
+    return (List(locales.size()) { locales[it].language } + rest).distinct()
+}
+
 // An empty code stands for several languages, or for letting the model find out.
 @Composable
 internal fun LanguagePicker(chosen: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
@@ -55,16 +64,8 @@ internal fun LanguagePicker(chosen: String?, onDismiss: () -> Unit, onPick: (Str
     val locales = LocalConfiguration.current.locales
     val locale = locales[0]
     var query by rememberSaveable { mutableStateOf("") }
-    val codes = remember(locale) {
-        val collator = Collator.getInstance(locale)
-        (LanguageCatalog.LANGUAGES.map { it.code } + ModelCatalog.PARAKEET_LANGUAGES + locale.language)
-            .distinct().sortedWith { a, b -> collator.compare(languageName(a, locale), languageName(b, locale)) }
-    }
-    // The phone's own languages come first; the search goes over all of them alike.
-    val likely = remember(locales) { List(locales.size()) { locales[it].language }.distinct() }
-    val found = remember(codes, likely, query) {
-        if (query.isBlank()) likely + (codes - likely.toSet()) else findLanguages(codes, query, locale)
-    }
+    val codes = remember(locales) { languageCodes(locales) }
+    val found = remember(codes, query) { findLanguages(codes, query, locale) }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().testTag("heardnote/languages"), color = cs.background) {
             Column(Modifier.safeDrawingPadding()) {

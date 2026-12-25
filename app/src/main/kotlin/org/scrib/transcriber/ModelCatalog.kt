@@ -90,6 +90,27 @@ object ModelCatalog {
         "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"
     )
 
+    private val NEMOTRON_LANGUAGES = listOf(
+        "ar", "bg", "cs", "da", "de", "en", "es", "et", "fi", "fr", "hi", "hr", "hu", "it", "ja", "ko",
+        "nb", "nl", "pl", "pt", "ro", "ru", "sk", "sv", "tr", "uk", "vi", "zh"
+    )
+
+    // What a model understands, as its authors describe it. Null for nearly every language, and for
+    // a model nothing is known about.
+    fun languages(fileName: String): List<String>? {
+        val name = fileName.lowercase()
+        return when {
+            name.startsWith("gigaam") -> listOf("ru")
+            isEnglishOnly(fileName) -> listOf("en")
+            name.startsWith("parakeet-tdt-0.6b-v3") -> PARAKEET_LANGUAGES
+            name.startsWith("canary-180m-flash") -> listOf("en", "de", "es", "fr")
+            name.startsWith("sensevoice") -> listOf("zh", "yue", "en", "ja", "ko")
+            name.startsWith("nemotron-3.5") -> NEMOTRON_LANGUAGES
+            fileName == TinyAsrAssets.MODEL_NAME -> listOf("en", "ru", "uk")
+            else -> null
+        }
+    }
+
     fun byFileName(fileName: String): WhisperModel? = MODELS.firstOrNull { it.fileName == fileName }
 
     fun isEnglishOnly(fileName: String): Boolean {
@@ -99,8 +120,7 @@ object ModelCatalog {
         }
         // A gguf file carries the quant in its name rather than a language marker, so the families
         // that only ever transcribe English are recognised by what they are called.
-        return name.contains("moonshine") || name.contains("gigaam") || name.contains("110m") ||
-            name.startsWith("fritter-")
+        return name.contains("moonshine") || name.contains("110m") || name.startsWith("fritter-")
     }
 
     fun customModel(fileName: String, url: String): WhisperModel = WhisperModel(

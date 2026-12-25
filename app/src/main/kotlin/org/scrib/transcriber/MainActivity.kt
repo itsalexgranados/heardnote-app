@@ -71,7 +71,6 @@ class MainActivity : ComponentActivity() {
                         onAddUrl = vm::addCustom,
                         onImport = vm::importModel,
                         onImportExternal = vm::importExternalModel,
-                        onPickLanguage = vm::setupForLanguage,
                         onSkipSilence = vm::setSkipSilence,
                         onTranscribeAfterStop = vm::setTranscribeAfterStop,
                         recording = recording,

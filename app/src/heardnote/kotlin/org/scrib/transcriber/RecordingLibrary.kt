@@ -11,7 +11,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-// The audio behind the history: every recording and a copy of every imported audio file. It is
+// The audio behind the history: every recording and a light copy of every file transcribed. It is
 // written inside the app and moved to the folder of recordings once it is complete, so an entry
 // refers to it by its name or, in the folder, by its whole path. TranscriptHistory deletes both
 // together.
@@ -23,6 +23,9 @@ object RecordingLibrary {
 
     // Shorter than this there is nothing worth recovering.
     private const val MIN_RECOVERED_MS = 500L
+
+    // How many times larger than our own format a file has to be for a lighter copy.
+    private const val WORTH_IT = 1.5
 
     // Recordings on their way to the folder, which nobody else should touch meanwhile.
     private val saving = AtomicInteger()
@@ -47,19 +50,21 @@ object RecordingLibrary {
     private fun inFolder(name: String?) = name != null && name.startsWith("/")
 
     // Hands a finished file over to the folder of recordings.
-    fun keep(context: Context, file: File, title: String?, atMs: Long = System.currentTimeMillis()): String =
-        RecordingFolder.keep(context, file, title, atMs)
+    fun keep(
+        context: Context, file: File, title: String?, atMs: Long = System.currentTimeMillis(), transcribed: Boolean = false
+    ): String = RecordingFolder.keep(context, file, title, atMs, transcribed)
 
     // Hands over one of our own recordings, compressed. Only one file is left: the original goes once
     // the compressed one is complete, and stays only if that was not possible.
     internal fun keepRecording(
-        context: Context, wav: File, encoding: LiveEncoding?, title: String?, atMs: Long = System.currentTimeMillis()
+        context: Context, wav: File, encoding: LiveEncoding?, title: String?, atMs: Long = System.currentTimeMillis(),
+        transcribed: Boolean = false
     ): String {
         saving.incrementAndGet()
         try {
             val levels = runCatching { WavSpool.levels(wav) }.getOrNull()
             val small = compressed(context, wav, encoding)
-            val audio = keep(context, small ?: wav, title, atMs)
+            val audio = keep(context, small ?: wav, title, atMs, transcribed)
             if (small != null) wav.delete()
             val kept = file(context, audio)
             if (levels != null && kept != null) SoundLines.remember(context, kept, levels)
@@ -70,7 +75,11 @@ object RecordingLibrary {
     }
 
     private fun compressed(context: Context, wav: File, encoding: LiveEncoding? = null): File? {
-        val done = encoding?.finish(wav) ?: VoiceEncoder.compress(wav, newEncoded(context)) ?: return null
+        return finished(encoding?.finish(wav) ?: VoiceEncoder.compress(wav, newEncoded(context)))
+    }
+
+    private fun finished(done: File?): File? {
+        if (done == null) return null
         val target = File(done.path.removeSuffix(TEMPORARY))
         if (done.renameTo(target)) return target
         done.delete()
@@ -122,7 +131,8 @@ object RecordingLibrary {
                         } else small.delete()
                     }
                     val moved = RecordingFolder.copy(
-                        app, source, entry.title ?: entry.fileName.removeSuffix("." + source.extension), entry.savedAtMs
+                        app, source, entry.title ?: entry.fileName.removeSuffix("." + source.extension), entry.savedAtMs,
+                        entry.isTranscribed
                     ) ?: break
                     if (TranscriptHistory.relink(app, entry.id, inside, moved.path)) source.delete()
                     else RecordingFolder.delete(app, moved)
@@ -135,27 +145,52 @@ object RecordingLibrary {
         }
     }
 
-    // The permission to read a shared file ends with the visit, so playing it later needs a copy.
-    // Videos stay out: they are large and only their sound matters here.
+    // The permission to read a shared file ends with the visit, so playing it later needs a copy: a
+    // light one, since the original stays where it was. Of a video only its sound is kept.
     fun import(context: Context, uri: Uri): String? {
         var target: File? = null
         return try {
             val type = context.contentResolver.getType(uri) ?: return null
-            if (!type.startsWith("audio/") && type != "application/ogg") return null
+            val video = type.startsWith("video/")
+            if (!video && !type.startsWith("audio/") && type != "application/ogg") return null
             // Something already in the folder is played from there, with no second copy.
             val (name, size) = describe(context, uri)
             RecordingFolder.others(emptySet()).firstOrNull {
                 it.fileName == name && size != null && File(it.audio.orEmpty()).length() == size
             }?.let { return it.audio }
-            val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "audio"
-            val input = context.contentResolver.openInputStream(uri) ?: return null
-            val copy = File(dir(context), "${UUID.randomUUID()}.$extension")
+            if (!RecordingFolder.keepsTranscribed(context)) return null
+            val copy = lighter(context, uri, video, size) ?: if (video) return null else {
+                val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "audio"
+                val input = context.contentResolver.openInputStream(uri) ?: return null
+                File(dir(context), "${UUID.randomUUID()}.$extension").also { whole ->
+                    target = whole
+                    input.use { source -> whole.outputStream().use { source.copyTo(it) } }
+                }
+            }
             target = copy
-            input.use { source -> copy.outputStream().use { source.copyTo(it) } }
-            keep(context, copy, name?.substringBeforeLast('.'))
+            keep(context, copy, name?.substringBeforeLast('.'), transcribed = true)
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Couldn't keep the imported audio", e)
             target?.delete()
+            null
+        }
+    }
+
+    // Null when it would hardly take less space, or could not be done.
+    private fun lighter(context: Context, uri: Uri, video: Boolean, size: Long?): File? {
+        val open = { context.contentResolver.openFileDescriptor(uri, "r") }
+        if (!video) {
+            val ms = open()?.use { AudioDecoder.probeDurationMs(it) } ?: return null
+            if (size == null || size < ms * VoiceEncoder.BYTES_PER_MS * WORTH_IT) return null
+        }
+        val target = newEncoded(context)
+        return try {
+            open()!!.use { AudioDecoder.decodeToPcm16kMono(it, scratchDir = context.cacheDir) }.use { audio ->
+                finished(VoiceEncoder.compress(audio, target))
+            }
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "Couldn't make a lighter copy", e)
+            target.delete()
             null
         }
     }

@@ -68,8 +68,6 @@
     <string name="heardnote_edit_inexact">Guardado como grabación nueva. Una frase ha quedado cortada: vuelve a transcribir para que el texto coincida con el audio.</string>
     <string name="heardnote_edit_saved">Guardado como grabación nueva</string>
     <string name="heardnote_settings_model">Modelo de voz</string>
-    <string name="heardnote_all_models">Ver todos los modelos</string>
-    <string name="heardnote_all_models_sub">Catálogo completo e importar los tuyos</string>
     <string name="heardnote_pick_model">Elige uno en Ajustes para pasar tus grabaciones a texto.</string>
     <string name="heardnote_nudge">Aún no hay modelo de voz. Elige uno para pasar tus grabaciones a texto. Mientras tanto puedes grabar.</string>
     <string name="heardnote_choose_model">Elegir modelo</string>
@@ -158,5 +156,23 @@
     <plurals name="heardnote_find_count">
         <item quantity="one">%1$d audio</item>
         <item quantity="other">%1$d audios</item>
+    </plurals>
+    <string name="heardnote_transcribed_empty">Aquí verás los archivos que transcribas, según esté listo su texto.</string>
+    <string name="heardnote_transcribe_files">Elegir archivos</string>
+    <string name="heardnote_keep_transcribed">Guardar el audio de lo transcrito</string>
+    <string name="heardnote_keep_transcribed_on">Una copia ligera va a Transcribed audios, en tu carpeta de grabaciones</string>
+    <string name="heardnote_keep_transcribed_off">Solo se guarda el texto, dentro de la app</string>
+    <string name="heardnote_models_own">En este móvil</string>
+    <string name="heardnote_models_by_language">Modelos por idioma</string>
+    <string name="heardnote_models_search">Buscar idiomas o modelos</string>
+    <string name="heardnote_models_other_languages">Otros idiomas</string>
+    <string name="heardnote_models_yours">Tu propio modelo</string>
+    <string name="heardnote_languages_count">%1$d idiomas</string>
+    <string name="heardnote_only_language">Solo %1$s</string>
+    <string name="heardnote_group_open">Desplegado</string>
+    <string name="heardnote_group_closed">Plegado</string>
+    <plurals name="heardnote_models_count">
+        <item quantity="one">%1$d modelo</item>
+        <item quantity="other">%1$d modelos</item>
     </plurals>
 </resources>

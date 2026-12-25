@@ -55,6 +55,8 @@ object TranscriptionRun {
     private var batchTotal = 0
     private var batchId = 0L
 
+    internal val moreToCome: Boolean get() = synchronized(this) { batchQueue.isNotEmpty() }
+
     // A recording has no place in the user's storage to point the save dialog at, and its file is
     // the app's own — hence source stays null there and onFinished cleans the file up.
     fun start(
@@ -222,7 +224,11 @@ object TranscriptionRun {
                             _state.value = null
                             result = TranscriptionRunResult.CANCELLED
                         } else {
-                            if (saved != null) historyChanged()
+                            if (saved != null) {
+                                // The list has it now: nothing to bring back on the next start.
+                                TranscriptStore.clear(app)
+                                historyChanged()
+                            }
                             result = TranscriptionRunResult.SUCCESS
                             StateLog.log("run done: file=$name text=${text.take(120)}")
                         }
@@ -283,11 +289,17 @@ object TranscriptionRun {
                 return
             }
             batchPosition += 1
-            startInternal(
+            val started = startInternal(
                 context, next.first, next.second, next.first,
                 onFinished = {}, persistTranscript = true,
                 batchIndex = batchPosition, batchTotal = batchTotal, batchId = id
             )
+            if (!started) {
+                batchQueue.clear()
+                batchTotal = 0
+                // Lets the service know that nothing else is coming.
+                _state.update { it?.copy(batchTotal = 0) }
+            }
         }
     }
 

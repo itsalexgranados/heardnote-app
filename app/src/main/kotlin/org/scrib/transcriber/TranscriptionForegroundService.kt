@@ -29,17 +29,27 @@ class TranscriptionForegroundService : Service() {
         goForeground(notification(TranscriptionRun.state.value))
         scope.launch {
             TranscriptionRun.state.collect { state ->
-                if (state == null || !state.running) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                } else {
-                    manager().notify(NOTIFICATION_ID, notification(state))
-                }
+                if (state?.running == true) manager().notify(NOTIFICATION_ID, notification(state))
+                else stopWhenDone()
             }
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    // Android wants every start answered with startForeground, also when the service is already up.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
+        goForeground(notification(TranscriptionRun.state.value))
+        if (TranscriptionRun.state.value?.running != true) stopWhenDone()
+        return START_NOT_STICKY
+    }
+
+    private var lastStart = 0
+
+    // Stays between the files of a batch, and when another start is already on its way.
+    private fun stopWhenDone() {
+        if (lastStart == 0 || TranscriptionRun.moreToCome || !stopSelfResult(lastStart)) return
+        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -88,7 +98,7 @@ class TranscriptionForegroundService : Service() {
             }
         }
         return if (state != null && state.batchTotal > 1) {
-            getString(R.string.transcribe_batch_position, state.batchIndex + 1, state.batchTotal) + " · " + base
+            getString(R.string.transcribe_batch_position, state.batchIndex + 1, state.batchTotal) + ", " + base
         } else {
             base
         }

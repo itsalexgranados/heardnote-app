@@ -83,16 +83,18 @@ internal enum class RecordingFilter(val label: Int, val empty: Int, val matches:
 }
 
 // The app's front page: every recording by day, a search over names and texts, and one button to
-// record.
+// record. The files that were transcribed have a page just like it.
 @Composable
 internal fun RecordingsTab(
     history: List<TranscriptHistory.Entry>,
+    transcribed: Boolean,
+    canAdd: Boolean,
     searching: Boolean,
     onSearching: (Boolean) -> Unit,
     // A file being transcribed, and the recording whose text is still being completed.
     run: TranscribeUi?,
     finishing: RecordingUi?,
-    onRecord: () -> Unit,
+    onAdd: () -> Unit,
     onOpen: (TranscriptHistory.Entry, Boolean) -> Unit,
     onOpenRun: () -> Unit,
     onCancelRun: () -> Unit,
@@ -142,7 +144,7 @@ internal fun RecordingsTab(
                 Modifier.fillMaxSize().testTag("heardnote/recordings"),
                 contentPadding = PaddingValues(bottom = 96.dp)
             ) {
-                if (!searching && !selecting) item(key = "earlier") { EarlierRecordings() }
+                if (!searching && !selecting && !transcribed) item(key = "earlier") { EarlierRecordings() }
                 if (header != null) item(key = "header") { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
                 if (run != null && query.isBlank() && history.none { it.id == run.historyId }) {
                     item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
@@ -150,12 +152,15 @@ internal fun RecordingsTab(
                 if (shown.isEmpty() && run == null) {
                     item(key = "empty") {
                         Text(
-                            if (query.isBlank()) stringResource(if (history.isEmpty()) R.string.heardnote_empty else filter.empty)
+                            if (query.isBlank()) stringResource(
+                                if (history.isNotEmpty()) filter.empty
+                                else if (transcribed) R.string.heardnote_transcribed_empty else R.string.heardnote_empty
+                            )
                             else stringResource(R.string.heardnote_no_matches, query.trim()),
                             fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 72.dp, bottom = 16.dp)
                         )
-                        if (query.isBlank() && history.isEmpty() && !earlier) AudioSearch { search ->
+                        if (query.isBlank() && history.isEmpty() && !earlier && !transcribed) AudioSearch { search ->
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 TactileTextButton(onClick = search) { Text(stringResource(R.string.heardnote_folder_existing)) }
                             }
@@ -189,29 +194,32 @@ internal fun RecordingsTab(
                     }
                 }
             }
-            if (!selecting) RecordButton(
-                enabled = finishing == null, modifier = Modifier.align(Alignment.BottomCenter)
-            ) { focus.clearFocus(); onRecord() }
+            if (!selecting) AddButton(
+                if (transcribed) R.string.heardnote_transcribe_files else R.string.nav_record,
+                if (transcribed) R.drawable.ic_tab_graphic_eq else R.drawable.ic_tab_mic,
+                if (transcribed) "heardnote/transcribe" else "heardnote/record",
+                canAdd, Modifier.align(Alignment.BottomCenter)
+            ) { focus.clearFocus(); onAdd() }
         }
     }
 }
 
 @Composable
-private fun RecordButton(enabled: Boolean, modifier: Modifier, onRecord: () -> Unit) {
+private fun AddButton(label: Int, icon: Int, tag: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        onClick = withTapFeedback(onRecord), enabled = enabled, shape = CircleShape,
+        onClick = withTapFeedback(onClick), enabled = enabled, shape = CircleShape,
         color = if (enabled) cs.primary else cs.surfaceContainer,
         contentColor = if (enabled) cs.onPrimary else cs.onSurfaceVariant,
         modifier = modifier.fillMaxWidth().background(cs.background).padding(horizontal = 16.dp, vertical = 12.dp).height(60.dp)
-            .testTag("heardnote/record")
+            .testTag(tag)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
         ) {
-            Icon(painterResource(R.drawable.ic_tab_mic), null, Modifier.size(24.dp))
-            Text(stringResource(R.string.nav_record), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Icon(painterResource(icon), null, Modifier.size(24.dp))
+            Text(stringResource(label), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -245,11 +253,18 @@ private fun FilterChips(chosen: RecordingFilter, onPick: (RecordingFilter) -> Un
 }
 
 @Composable
-internal fun SearchField(query: String, label: String, onClose: () -> Unit, onQuery: (String) -> Unit) {
+internal fun SearchField(
+    query: String,
+    label: String,
+    // Null for a field that is always there and waits to be tapped.
+    onClose: (() -> Unit)?,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp),
+    onQuery: (String) -> Unit
+) {
     val cs = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Surface(color = cs.surfaceContainer, shape = CircleShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    LaunchedEffect(Unit) { if (onClose != null) focus.requestFocus() }
+    Surface(color = cs.surfaceContainer, shape = CircleShape, modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier.heightIn(min = 52.dp).padding(start = 18.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -265,7 +280,7 @@ internal fun SearchField(query: String, label: String, onClose: () -> Unit, onQu
                         .semantics { contentDescription = label }
                 )
             }
-            TactileIconButton(onClick = { if (query.isEmpty()) onClose() else onQuery("") }) {
+            if (onClose != null || query.isNotEmpty()) TactileIconButton(onClick = { if (query.isEmpty()) onClose?.invoke() else onQuery("") }) {
                 Icon(
                     painterResource(R.drawable.ic_close),
                     stringResource(if (query.isEmpty()) R.string.action_close else R.string.heardnote_search_clear),
@@ -381,6 +396,13 @@ private fun RunRow(run: TranscribeUi, onOpen: () -> Unit, onCancel: () -> Unit) 
                 if (run.batchTotal > 1) Text(
                     stringResource(R.string.transcribe_batch_position, run.batchIndex + 1, run.batchTotal),
                     fontSize = 13.sp, color = cs.onSurfaceVariant
+                )
+                // The text shows up while it is being written.
+                Text(
+                    run.text.takeLast(160).replace(Regex("\\s+"), " ").trim()
+                        .ifEmpty { stringResource(R.string.transcribe_background_hint) },
+                    fontSize = 14.sp, lineHeight = 19.sp, color = cs.onSurfaceVariant, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                 )
                 Progress(run.percent)
             }

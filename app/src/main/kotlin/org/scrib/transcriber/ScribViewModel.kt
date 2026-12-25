@@ -122,6 +122,13 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun languagesBadge(fileName: String): String {
+        val codes = ModelCatalog.languages(fileName) ?: return str(R.string.badge_multilingual)
+        val locale = ctx.resources.configuration.locales[0]
+        return if (codes.size > 1) str(R.string.heardnote_languages_count, codes.size)
+        else str(R.string.heardnote_only_language, java.util.Locale.forLanguageTag(codes.single()).getDisplayLanguage(locale))
+    }
+
     private fun push() { _state.value = build() }
 
     private fun build(): ScribUiState {
@@ -137,10 +144,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         val standard = ModelCatalog.MODELS.map { m ->
             ModelRow(
                 id = m.fileName, name = m.displayName,
-                badge = listOfNotNull(
-                    str(if (m.multilingual) R.string.badge_multilingual else R.string.badge_english_only),
-                    m.license
-                ).joinToString(" · "),
+                badge = listOfNotNull(languagesBadge(m.fileName), m.license).joinToString(", "),
                 multilingual = m.multilingual,
                 sizeMb = (m.approxBytes / 1_000_000).toInt(), tier = m.tier,
                 recommended = m.recommended, custom = false,
@@ -155,7 +159,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
             val multi = !ModelCatalog.isEnglishOnly(f)
             ModelRow(
                 id = f, name = f.removePrefix("ggml-").removeSuffix(".bin").removeSuffix(".gguf"),
-                badge = str(if (multi) R.string.badge_multilingual else R.string.badge_english_only),
+                badge = languagesBadge(f),
                 multilingual = multi, sizeMb = 0,
                 tier = downloads[f]?.model?.tier ?: 3, recommended = false, custom = true,
                 state = stateOf(f), progress = downloads[f]?.percent ?: 0,
@@ -239,32 +243,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     // Releasing blocks behind a running transcription, so it cannot happen on the main thread.
     private fun releaseSwitchedAwayModel() {
         viewModelScope.launch(Dispatchers.IO) { TranscriptionEngine.releaseAll() }
-    }
-
-    fun setupForLanguage(language: LanguageOption?) {
-        if (language == null) {
-            ModelManager.clearLanguage(ctx)
-            statusMsg = str(R.string.status_lang_auto)
-            statusError = false
-            push()
-            return
-        }
-        val f = language.recommendedFileName
-        val model = ModelCatalog.byFileName(f) ?: return
-        ModelManager.setLanguage(ctx, language.code)
-        val langName = str(language.nameRes)
-        if (ModelManager.installedFileNames(ctx).contains(f)) {
-            ModelManager.setActive(ctx, f)
-            releaseSwitchedAwayModel()
-            statusMsg = str(R.string.status_lang_ready_active, langName, model.displayName)
-            statusError = false
-            push()
-        } else {
-            startDownload(
-                model, activateOnComplete = true,
-                statusLabel = str(R.string.status_lang_downloading, langName, model.displayName)
-            )
-        }
     }
 
     fun delete(fileName: String) {

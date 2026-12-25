@@ -45,20 +45,11 @@
     <string name="needs_model">No speech model yet. Open Heardnote and download one.</string>
     <string name="action_add">Add</string>
 
-    <string name="models_explainer">Bigger models are more accurate but slower and larger to download. English-only models are smaller and faster; for other languages choose Base or larger. Tiny is weak.</string>
-    <string name="standard_models">STANDARD MODELS</string>
-    <string name="custom_models">CUSTOM MODELS</string>
-    <string name="custom_empty">Add your own model by direct link, or import a file from this device.</string>
 
-    <string name="badge_multilingual">multilingual</string>
-    <string name="badge_english_only">English only</string>
+    <string name="badge_multilingual">Multilingual</string>
     <string name="badge_custom">custom</string>
     <string name="badge_external">shared</string>
     <string name="size_mb">≈%1$d MB</string>
-    <string name="catalog_all">All</string>
-    <string name="catalog_installed">Installed</string>
-    <string name="catalog_recommended">Recommended</string>
-    <string name="catalog_empty">No models match this filter.</string>
     <string name="catalog_model_actions">Actions for %1$s</string>
     <string name="active_pill">✓ ACTIVE</string>
     <string name="row_download_failed">Download failed. Check your connection.</string>
@@ -84,43 +75,15 @@
 
     <string name="delete_model_q">Delete model?</string>
 
-    <string name="lang_entry_title">Find a model for your language</string>
-    <string name="lang_entry_sub">Pick a language. Heardnote downloads the right model</string>
-    <string name="your_language">Your language</string>
-    <string name="lang_dialog_hint">One multilingual model covers ~99 languages. This picks a good size and downloads it.</string>
-    <string name="lang_auto">Auto-detect</string>
-    <string name="lang_auto_sub">Detects the language of each recording</string>
 
     <string name="hf_dialog_title">Model from HuggingFace</string>
     <string name="hf_dialog_body">Paste a direct link to a model file: a legacy Whisper .bin, or a .gguf of any family the engine reads.</string>
     <string name="hf_placeholder" translatable="false">https://huggingface.co/…/ggml-….bin</string>
 
-    <string name="lang_english">English</string>
-    <string name="lang_spanish">Spanish</string>
-    <string name="lang_german">German</string>
-    <string name="lang_french">French</string>
-    <string name="lang_italian">Italian</string>
-    <string name="lang_portuguese">Portuguese</string>
-    <string name="lang_dutch">Dutch</string>
-    <string name="lang_russian">Russian</string>
-    <string name="lang_ukrainian">Ukrainian</string>
-    <string name="lang_polish">Polish</string>
-    <string name="lang_turkish">Turkish</string>
-    <string name="lang_arabic">Arabic</string>
-    <string name="lang_chinese">Chinese</string>
-    <string name="lang_japanese">Japanese</string>
-    <string name="lang_korean">Korean</string>
-    <string name="lang_hindi">Hindi</string>
 
-    <string name="note_english_base">English only, Base</string>
-    <string name="note_multi_base">Multilingual, Base</string>
-    <string name="note_multi_small">Multilingual, Small. More accurate</string>
 
     <string name="status_download_failed_named">Download failed for %1$s. Check your connection and tap Retry.</string>
     <string name="status_ready_active">%1$s is ready and active.</string>
-    <string name="status_lang_ready_active">%1$s: %2$s is ready and active.</string>
-    <string name="status_lang_downloading">%1$s: downloading %2$s</string>
-    <string name="status_lang_auto">The language will be detected every time.</string>
     <string name="status_ellipsis">%1$s…</string>
     <string name="status_pct">%1$s… %2$d%%</string>
     <string name="status_fetching_from">Fetching from %1$s. Streaming to app storage.</string>
