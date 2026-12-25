@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(externalFile) {
                     if (externalFile != null) showAbout = false
                 }
+                LaunchedEffect(AppNav.pendingTab) {
+                    if (AppNav.pendingTab != null) showAbout = false
+                }
                 if (showAbout) {
                     BackHandler { showAbout = false }
                     AboutScreen(onBack = { showAbout = false })
@@ -120,6 +123,7 @@ class MainActivity : ComponentActivity() {
             val uri = intent.data ?: return
             if (!supportsExternalFile(uri.scheme, intent.type) || !hasExternalReadGrant(uri)) return
             pendingExternalFile = uri
+            AppNav.openTab(ScribTab.File.name)
             return
         }
         maybeTranscribeShared(intent)
@@ -159,9 +163,10 @@ class MainActivity : ComponentActivity() {
             }
             else -> emptyList()
         }
-        if (uris.isEmpty() || !ModelManager.hasActiveModel(this)) {
-            return
-        }
+        if (uris.isEmpty()) return
+        // Whatever happens to the files next, this is where it shows.
+        AppNav.openTab(ScribTab.File.name)
+        if (!ModelManager.hasActiveModel(this)) return
         sharedVm.transcribeFiles(uris.map { it to queryDisplayName(this, it) })
     }
 

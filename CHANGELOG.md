@@ -1,23 +1,29 @@
 # Changelog
 
-## 0.1.0
+## 0.2.0
 
-- Keeps the audio of every recording.
+- Asks which language you speak before downloading a speech model, with a search.
+- Uses that language to get short phrases right with Parakeet too. It can be changed
+  in the transcription options.
 - Lists the files you transcribe in their own tab as their text is ready, and keeps a
   light copy of their audio in a Transcribed audios folder. You can keep only the text.
+- Opens that tab when you share audio or video from another app.
+- Finds the recordings of an earlier installation, or any other audio on the phone.
+- Shows the models on one page, grouped by the language they understand.
+- Fixes a crash when transcribing several short files in a row.
+
+## 0.1.0
+
+- Keeps the audio of every recording and of the audio files you import.
 - Plays recordings back in step with their text: tap a sentence to hear it.
 - Keeps recordings and their texts in Documents/Voice Notes, or in the folder you
   choose, so they stay on the phone if you uninstall the app.
-- Lists the audio that is already in that folder, and finds the
-  recordings of an earlier installation or any other audio on the phone.
+- Lists the audio that is already in that folder.
 - Long press a recording to pick several and delete, share or add them to favorites
   together.
 - Bars under each recording show where there is sound and where there is silence.
 - Never loses audio if the transcription is slow, fails or is cancelled.
-- Asks which language you speak, with a search, and suggests the speech model that
-  suits it and your phone.
-- Uses the language you speak most to get short phrases right with Parakeet too. It
-  can be changed in the transcription options.
+- Helps you choose the speech model that suits your language and your phone.
 - Shows all your recordings by day, with a search over names and texts.
 - Saves recordings as M4A, about a quarter of the size of WAV.
 - Switches between the sound waves and the transcript with one tap.
@@ -25,7 +31,6 @@
   is saved as a copy and the original stays as it was.
 - Filters the list to your favorites or to the recordings without text.
 - Shares the audio or the text, and changes the playback speed.
-- Has far fewer settings, and one page of models grouped by the language they
-  understand.
+- Has far fewer settings, with the full list of models one tap away.
 - Lets you pause and resume a recording.
 - Is available in English and Spanish.

@@ -197,6 +197,9 @@ internal fun ScribScreen(
         AppNav.takePendingTab()?.let { requested ->
             ScribTab.entries.firstOrNull { it.name.equals(requested, ignoreCase = true) }?.let {
                 settingsPage = SettingsPage.Main
+                openHistoryId = null
+                searching = false
+                selection = emptyList()
                 tab = if (it == ScribTab.Record) ScribTab.Home else it
             }
         }
