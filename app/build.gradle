@@ -27,7 +27,7 @@ android {
 
     defaultConfig {
         // The namespace stays Scrib's so its changes keep merging cleanly.
-        applicationId "io.github.itsalexgranados.heardnote${suffix}"
+        applicationId "com.alexgranados.heardnote${suffix}"
         minSdk 26
         targetSdk 35
         versionCode 1
