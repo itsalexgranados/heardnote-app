@@ -1,6 +1,9 @@
 package org.scrib.transcriber
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
@@ -37,7 +41,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +95,7 @@ internal fun LiveRecordingScreen(
             Spacer(Modifier.height(16.dp))
             ContentPanel(Modifier.weight(1f)) {
                 if (!textView) {
-                    LiveWave(recording.levels, recording.paused, Modifier.align(Alignment.Center))
+                    LiveWave(recording.levels, recording.elapsedMs, recording.paused, Modifier.align(Alignment.Center))
                     return@ContentPanel
                 }
                 val scroll = rememberScrollState()
@@ -180,24 +187,45 @@ internal fun LiveRecordingScreen(
     }
 }
 
-// One bar per sampled level, newest on the right; the square root lets ordinary speech move them.
+// One bar for every tenth of a second, newest on the right; the square root lets ordinary speech
+// move them. The seconds travel with the bars, so that a silent take is still seen to advance.
 @Composable
-private fun LiveWave(levels: List<Float>, paused: Boolean, modifier: Modifier) {
+private fun LiveWave(levels: List<Float>, elapsedMs: Long, paused: Boolean, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val color = if (paused) cs.outlineVariant else cs.primary
-    Canvas(modifier.fillMaxWidth().padding(horizontal = 16.dp).height(220.dp)) {
+    val now by animateFloatAsState(elapsedMs.toFloat(), tween(LIVE_LEVEL_MS * 3 / 2, easing = LinearEasing), label = "live wave")
+    val measurer = rememberTextMeasurer()
+    val clock = TextStyle(fontSize = 12.sp, color = cs.onSurfaceVariant)
+    Canvas(modifier.fillMaxWidth().padding(horizontal = 16.dp).height(220.dp).clipToBounds()) {
         val step = size.width / LIVE_LEVELS
-        for (i in 0 until LIVE_LEVELS) {
-            val level = levels.getOrElse(levels.size - LIVE_LEVELS + i) { 0f }
-            val half = (size.height / 2f * sqrt(level.coerceIn(0f, 1f)) - step).coerceAtLeast(1f)
-            val x = step * (i + 0.5f)
+        val labels = size.height >= 110.dp.toPx()
+        val middle = if (labels) center.y - 12.dp.toPx() else center.y
+        val newest = (elapsedMs / LIVE_LEVEL_MS).toInt() - 1
+        levels.forEachIndexed { i, level ->
+            val slot = newest - (levels.size - 1 - i)
+            if (slot < 0) return@forEachIndexed
+            val x = size.width - (now / LIVE_LEVEL_MS - slot - 0.5f) * step
+            val height = middle * sqrt(level.coerceIn(0f, 1f)) - step
+            val second = slot % (1000 / LIVE_LEVEL_MS) == 0
+            val half = height.coerceAtLeast(if (second) 6.dp.toPx() else 1f)
             drawLine(
-                color, Offset(x, center.y - half), Offset(x, center.y + half),
-                strokeWidth = step * 0.55f, cap = StrokeCap.Round
+                if (height < 2.dp.toPx() && !second) cs.outline else color,
+                Offset(x, middle - half), Offset(x, middle + half), strokeWidth = step * 0.55f, cap = StrokeCap.Round
             )
+            if (second && labels) {
+                val text = measurer.measure(playbackClock(slot.toLong() * LIVE_LEVEL_MS), clock)
+                drawText(text, topLeft = Offset(x - text.size.width / 2f, size.height - text.size.height))
+            }
         }
     }
 }
 
+// A level for each tenth of a second recorded since the last look, none while paused.
+internal fun liveLevels(levels: List<Float>, beforeMs: Long, nowMs: Long, level: Float): List<Float> {
+    val fresh = (nowMs / LIVE_LEVEL_MS - beforeMs / LIVE_LEVEL_MS).toInt().coerceIn(0, LIVE_LEVELS + 4)
+    return if (fresh == 0) levels else (levels + List(fresh) { level }).takeLast(LIVE_LEVELS + 4)
+}
+
+private const val LIVE_LEVEL_MS = 100
 internal const val LIVE_LEVELS = 48
 private const val LIVE_TEXT_CHARS = 4000

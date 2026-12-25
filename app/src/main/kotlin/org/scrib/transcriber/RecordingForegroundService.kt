@@ -177,9 +177,10 @@ class RecordingForegroundService : Service() {
     private fun poll(current: Take) {
         if (take !== current || current.stopping) return
         val previous = mutableState.value ?: return
+        val elapsed = current.spool.recordedMs
         mutableState.value = previous.copy(
-            elapsedMs = current.spool.recordedMs,
-            levels = if (current.paused) previous.levels else (previous.levels + current.level).takeLast(LIVE_LEVELS)
+            elapsedMs = elapsed,
+            levels = liveLevels(previous.levels, previous.elapsedMs, elapsed, current.level)
         )
         main.postDelayed({ poll(current) }, 100L)
     }
