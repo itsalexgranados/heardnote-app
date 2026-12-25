@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -63,7 +62,6 @@ import java.util.Locale
 internal object FirstSteps {
     private const val PREFS = "first_steps"
     private const val WELCOMED = "welcomed"
-    private const val NOTICES_ASKED = "notices_asked"
 
     enum class Connection { None, Metered, Free }
 
@@ -76,18 +74,6 @@ internal object FirstSteps {
 
     fun canRecord(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-
-    // Asked only once: the app works the same without them.
-    fun shouldAskNotices(context: Context): Boolean = Build.VERSION.SDK_INT >= 33 &&
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-        !prefs(context).getBoolean(NOTICES_ASKED, false)
-
-    fun noticesAsked(context: Context) = prefs(context).edit().putBoolean(NOTICES_ASKED, true).apply()
-
-    // Recording and showing it are one decision for the user, so both are requested together.
-    fun recordPermissions(context: Context): Array<String> =
-        if (shouldAskNotices(context)) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-        else arrayOf(Manifest.permission.RECORD_AUDIO)
 
     fun connection(context: Context): Connection {
         val manager = context.getSystemService(ConnectivityManager::class.java)

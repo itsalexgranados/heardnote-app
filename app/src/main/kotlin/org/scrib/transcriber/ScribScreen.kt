@@ -286,19 +286,10 @@ internal fun ScribScreen(
         }
     }
     // A refusal is reported by the recording attempt itself.
-    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onStartRecording()
     }
     var explainMicrophone by rememberSaveable { mutableStateOf(false) }
-    var explainNotices by rememberSaveable { mutableStateOf(false) }
-    // Asked for at the first run, where the shade is about to become the only place the progress
-    // shows. A refusal costs the notification, not the run.
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    val started = recording?.live == true || (transcription != null && !state.benchmarkBatch.running)
-    LaunchedEffect(started) {
-        if (started && FirstSteps.shouldAskNotices(context)) explainNotices = true
-    }
-
     LaunchedEffect(AppNav.pendingTab) {
         AppNav.takePendingTab()?.let { requested ->
             ScribTab.entries.firstOrNull { it.name.equals(requested, ignoreCase = true) }?.let {
@@ -574,25 +565,12 @@ internal fun ScribScreen(
         )
     }
     if (explainMicrophone) PermissionReason(
-        R.string.heardnote_mic_title,
-        if (FirstSteps.shouldAskNotices(context)) R.string.heardnote_mic_notices_message else R.string.heardnote_mic_message,
+        R.string.heardnote_mic_title, R.string.heardnote_mic_message,
         onContinue = {
             explainMicrophone = false
-            microphone.launch(FirstSteps.recordPermissions(context))
-            FirstSteps.noticesAsked(context)
+            microphone.launch(android.Manifest.permission.RECORD_AUDIO)
         },
         onDismiss = { explainMicrophone = false }
-    )
-    if (explainNotices) PermissionReason(
-        R.string.heardnote_notices_title, R.string.heardnote_notices_message,
-        onContinue = {
-            explainNotices = false
-            FirstSteps.noticesAsked(context)
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-        },
-        onDismiss = { explainNotices = false; FirstSteps.noticesAsked(context) }
     )
     var welcome by rememberSaveable { mutableStateOf(FirstSteps.welcomePending(context)) }
     if (state.firstRun && (chooseModel || (welcome && externalFile == null))) {

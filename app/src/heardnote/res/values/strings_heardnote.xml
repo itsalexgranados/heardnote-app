@@ -118,7 +118,4 @@
     <string name="heardnote_why_tiny">The smallest one. Makes more mistakes.</string>
     <string name="heardnote_mic_title">Let Heardnote record</string>
     <string name="heardnote_mic_message">Android will ask for the microphone, which is only used while you record or dictate.</string>
-    <string name="heardnote_mic_notices_message">Android will ask for two things:\n\nThe microphone, only used while you record or dictate.\n\nNotifications, to pause or stop a recording from outside the app. You can refuse them and still record.</string>
-    <string name="heardnote_notices_title">See the progress outside the app</string>
-    <string name="heardnote_notices_message">Android will ask whether Heardnote can send notifications. They show recordings and transcriptions in progress. Everything works without them too.</string>
 </resources>

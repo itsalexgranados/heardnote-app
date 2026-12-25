@@ -57,7 +57,7 @@ internal fun LiveRecordingScreen(
     val cs = MaterialTheme.colorScheme
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
-    var textView by rememberSaveable { mutableStateOf(recording.transcribing) }
+    var textView by rememberSaveable { mutableStateOf(false) }
     val name = recording.title ?: stringResource(R.string.heardnote_new_recording)
     // Back must not drop or end a take by accident: the buttons are the way out.
     BackHandler {}

@@ -118,7 +118,4 @@
     <string name="heardnote_why_tiny">El más pequeño. Comete más errores.</string>
     <string name="heardnote_mic_title">Permite que Heardnote grabe</string>
     <string name="heardnote_mic_message">Android te pedirá el micrófono, que solo se usa mientras grabas o dictas.</string>
-    <string name="heardnote_mic_notices_message">Android te pedirá dos cosas:\n\nEl micrófono, que solo se usa mientras grabas o dictas.\n\nLas notificaciones, para pausar o parar una grabación desde fuera de la app. Puedes rechazarlas y grabar igual.</string>
-    <string name="heardnote_notices_title">Ver el progreso fuera de la app</string>
-    <string name="heardnote_notices_message">Android te preguntará si Heardnote puede enviar notificaciones. Muestran las grabaciones y transcripciones en marcha. Todo funciona también sin ellas.</string>
 </resources>
