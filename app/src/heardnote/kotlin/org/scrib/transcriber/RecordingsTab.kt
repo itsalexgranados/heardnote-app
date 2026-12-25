@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -109,6 +110,7 @@ internal fun RecordingsTab(
     val shown = remember(search, query) { search.find(query) }
     val days = remember(shown) { shown.groupBy { dayOf(it.savedAtMs) } }
     val focus = LocalFocusManager.current
+    val earlier by RecordingFolder.earlier.collectAsState()
     // A recording being transcribed has to stay where its text will be written.
     val isBusy = { id: String -> run?.historyId == id || finishing?.historyId == id }
     val picked = remember(history, selection, run?.historyId, finishing?.historyId) {
@@ -132,7 +134,7 @@ internal fun RecordingsTab(
             onDone = { onSelection(emptyList()) }
         )
         if (history.isNotEmpty()) {
-            if (searching && !selecting) SearchField(query, onClose = ::closeSearch) { query = it }
+            if (searching && !selecting) SearchField(query, stringResource(R.string.heardnote_search), onClose = ::closeSearch) { query = it }
             FilterChips(filter) { focus.clearFocus(); filter = it }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -140,6 +142,7 @@ internal fun RecordingsTab(
                 Modifier.fillMaxSize().testTag("heardnote/recordings"),
                 contentPadding = PaddingValues(bottom = 96.dp)
             ) {
+                if (!searching && !selecting) item(key = "earlier") { EarlierRecordings() }
                 if (header != null) item(key = "header") { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
                 if (run != null && query.isBlank() && history.none { it.id == run.historyId }) {
                     item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
@@ -153,7 +156,7 @@ internal fun RecordingsTab(
                             modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 72.dp, bottom = 16.dp)
                         )
                         // After installing again the folder has to be pointed at once more.
-                        if (query.isBlank() && history.isEmpty()) RecordingFolderPicker { _, choose ->
+                        if (query.isBlank() && history.isEmpty() && !earlier) RecordingFolderPicker { _, choose ->
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 TactileTextButton(onClick = choose) { Text(stringResource(R.string.heardnote_folder_existing)) }
                             }
@@ -243,11 +246,10 @@ private fun FilterChips(chosen: RecordingFilter, onPick: (RecordingFilter) -> Un
 }
 
 @Composable
-private fun SearchField(query: String, onClose: () -> Unit, onQuery: (String) -> Unit) {
+internal fun SearchField(query: String, label: String, onClose: () -> Unit, onQuery: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val label = stringResource(R.string.heardnote_search)
     Surface(color = cs.surfaceContainer, shape = CircleShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(
             Modifier.heightIn(min = 52.dp).padding(start = 18.dp, end = 4.dp),

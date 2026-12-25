@@ -6,12 +6,16 @@
 - Plays recordings back in step with their text: tap a sentence to hear it.
 - Keeps recordings and their texts in Documents/Voice Notes, or in the folder you
   choose, so they stay on the phone if you uninstall the app.
-- Lists the audio that is already in that folder.
+- Lists the audio that is already in that folder, and offers to bring back the
+  recordings of an earlier installation.
 - Long press a recording to pick several and delete, share or add them to favorites
   together.
 - Bars under each recording show where there is sound and where there is silence.
 - Never loses audio if the transcription is slow, fails or is cancelled.
-- Helps you choose the speech model that suits your language and your phone.
+- Helps you choose the speech model that suits your language and your phone, with a
+  search over the languages.
+- Uses the language you speak most to get short phrases right with Parakeet too. It
+  can be changed in the transcription options.
 - Shows all your recordings by day, with a search over names and texts.
 - Saves recordings as M4A, about a quarter of the size of WAV.
 - Switches between the sound waves and the transcript with one tap.

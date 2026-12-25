@@ -1,0 +1,183 @@
+diff --git a/src/arch/parakeet/decoder.cpp b/src/arch/parakeet/decoder.cpp
+index c52f295..c231091 100644
+--- a/src/arch/parakeet/decoder.cpp
++++ b/src/arch/parakeet/decoder.cpp
+@@ -1019,7 +1019,8 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
+                                     int                        T_enc,
+                                     int                        d_enc,
+                                     int                        n_threads,
+-                                    std::vector<TdtToken> &    out_tokens) {
++                                    std::vector<TdtToken> &    out_tokens,
++                                    const std::vector<int> &   prior_tokens) {
+     if (enc_out == nullptr || T_enc <= 0 || d_enc <= 0) {
+         return TRANSCRIBE_ERR_INVALID_ARG;
+     }
+@@ -1084,6 +1085,15 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
+     int step        = 0;
+     int new_symbols = 0;
+ 
++    // Text taken as already written: it only sets the predictor's memory.
++    for (const int prior : prior_tokens) {
++        if (predictor_step_ggml(w.predictor, pg, last_token, state, next_state, scratch_x) == nullptr) {
++            return TRANSCRIBE_ERR_BACKEND;
++        }
++        std::swap(state, next_state);
++        last_token = prior;
++    }
++
+     // Runaway-protection cap; legitimate transcriptions never approach it.
+     const int max_iters = 16 * T_enc + 1024;
+     int       iter      = 0;
+diff --git a/src/arch/parakeet/decoder.h b/src/arch/parakeet/decoder.h
+index e4de9df..cce75da 100644
+--- a/src/arch/parakeet/decoder.h
++++ b/src/arch/parakeet/decoder.h
+@@ -221,7 +221,8 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
+                                     int                        T_enc,
+                                     int                        d_enc,
+                                     int                        n_threads,
+-                                    std::vector<TdtToken> &    out_tokens);
++                                    std::vector<TdtToken> &    out_tokens,
++                                    const std::vector<int> &   prior_tokens = {});
+ 
+ // Run RNNT greedy decode end-to-end. Same predictor + joint code as TDT,
+ // but the joint emits `vocab+1` logits (no duration extras) and the step
+diff --git a/src/arch/parakeet/model.cpp b/src/arch/parakeet/model.cpp
+index 8592530..289cbc6 100644
+--- a/src/arch/parakeet/model.cpp
++++ b/src/arch/parakeet/model.cpp
+@@ -44,6 +44,7 @@
+ #include <string>
+ #include <thread>
+ #include <type_traits>
++#include <unordered_map>
+ #include <utility>
+ #include <vector>
+ 
+@@ -725,6 +726,109 @@ static double parakeet_ms_per_enc_frame(const ParakeetHParams & hp) {
+ // activation for ONE utterance; utt_index >= 0 tags the per-utterance
+ // dump (-1 for single-shot). Writes the session result slot (tokens /
+ // words / segments / full_text / result_kind / has_result).
++// A few words in the requested language, as if they had just been written.
++// Parakeet v3 has no language input: it guesses, and a word on its own is
++// easily taken for another language. The predictor's memory settles it.
++static std::vector<int> language_prior(const transcribe::Tokenizer & tok, const char * language) {
++    static const std::unordered_map<std::string, const char *> phrases = {
++        { "bg", "Да, разбира се, много добре." },
++        { "cs", "Ano, samozřejmě, velmi dobře." },
++        { "da", "Ja, selvfølgelig, meget godt." },
++        { "de", "Ja, natürlich, sehr gut." },
++        { "el", "Ναι, βέβαια, πολύ καλά." },
++        { "en", "Yes, of course, very good." },
++        { "es", "Sí, claro, muy bien." },
++        { "et", "Jah, muidugi, väga hea." },
++        { "fi", "Kyllä, tietysti, oikein hyvä." },
++        { "fr", "Oui, bien sûr, très bien." },
++        { "hr", "Da, naravno, vrlo dobro." },
++        { "hu", "Igen, persze, nagyon jó." },
++        { "it", "Sì, certo, molto bene." },
++        { "lt", "Taip, žinoma, labai gerai." },
++        { "lv", "Jā, protams, ļoti labi." },
++        { "mt", "Iva, mela, tajjeb ħafna." },
++        { "nl", "Ja, natuurlijk, heel goed." },
++        { "pl", "Tak, oczywiście, bardzo dobrze." },
++        { "pt", "Sim, claro, muito bem." },
++        { "ro", "Da, desigur, foarte bine." },
++        { "ru", "Да, конечно, очень хорошо." },
++        { "sk", "Áno, samozrejme, veľmi dobre." },
++        { "sl", "Da, seveda, zelo dobro." },
++        { "sv", "Ja, naturligtvis, mycket bra." },
++        { "uk", "Так, звичайно, дуже добре." },
++    };
++    std::vector<int> ids;
++    const auto found = language == nullptr ? phrases.end() : phrases.find(language);
++    if (found == phrases.end()) {
++        return ids;
++    }
++    std::unordered_map<std::string, int> pieces;
++    size_t longest = 0;
++    for (int i = 0; i < tok.n_tokens(); ++i) {
++        pieces.emplace(tok.token(i), i);
++        longest = std::max(longest, tok.token(i).size());
++    }
++    std::string text = "\xE2\x96\x81";
++    for (const char * c = found->second; *c != '\0'; ++c) {
++        if (*c == ' ') {
++            text += "\xE2\x96\x81";
++        } else {
++            text += *c;
++        }
++    }
++    for (size_t at = 0; at < text.size();) {
++        size_t n     = std::min(text.size() - at, longest);
++        auto   piece = pieces.find(text.substr(at, n));
++        while (piece == pieces.end() && n > 1) {
++            piece = pieces.find(text.substr(at, --n));
++        }
++        if (piece != pieces.end()) {
++            ids.push_back(piece->second);
++        }
++        at += n;
++    }
++    return ids;
++}
++
++// The hinted reading gets the language right but can swallow a short word, so
++// the words it has nothing for, at that moment of the audio, come from the
++// plain one.
++static std::vector<TdtToken> merge_readings(const transcribe::Tokenizer & tok,
++                                            const std::vector<TdtToken> & hinted,
++                                            const std::vector<TdtToken> & plain) {
++    using Word             = std::vector<TdtToken>;
++    const auto split_words = [&tok](const std::vector<TdtToken> & tokens) {
++        std::vector<Word> words;
++        for (const TdtToken & token : tokens) {
++            if (words.empty() || tok.token(token.id).compare(0, 3, "\xE2\x96\x81") == 0) {
++                words.emplace_back();
++            }
++            words.back().push_back(token);
++        }
++        return words;
++    };
++    constexpr int     margin = 2;  // encoder frames of 80 ms
++    std::vector<Word> words  = split_words(hinted);
++    const size_t      heard  = words.size();
++    for (Word & word : split_words(plain)) {
++        const bool known = std::any_of(words.begin(), words.begin() + heard, [&word](const Word & other) {
++            return word.front().step_at_emit <= other.back().step_at_emit + margin &&
++                   word.back().step_at_emit >= other.front().step_at_emit - margin;
++        });
++        if (!known) {
++            words.push_back(std::move(word));
++        }
++    }
++    std::stable_sort(words.begin(), words.end(), [](const Word & a, const Word & b) {
++        return a.front().step_at_emit < b.front().step_at_emit;
++    });
++    std::vector<TdtToken> merged;
++    for (const Word & word : words) {
++        merged.insert(merged.end(), word.begin(), word.end());
++    }
++    return merged;
++}
++
+ static transcribe_status decode_and_populate(ParakeetSession *             pc,
+                                              ParakeetModel *               pm,
+                                              const transcribe_run_params * params,
+@@ -759,6 +863,16 @@ static transcribe_status decode_and_populate(ParakeetSession *             pc,
+         switch (pm->host_decoder.head_kind) {
+             case HostHeadKind::TDT:
+                 st = decode_tdt_greedy(pm->host_decoder, enc, T_enc, d_enc, pc->n_threads, pc->raw_tokens);
++                if (st == TRANSCRIBE_OK && params != nullptr && pm->caps.n_languages > 1) {
++                    const std::vector<int> prior = language_prior(pm->tok, params->language);
++                    std::vector<TdtToken>  hinted;
++                    if (!prior.empty()) {
++                        st = decode_tdt_greedy(pm->host_decoder, enc, T_enc, d_enc, pc->n_threads, hinted, prior);
++                    }
++                    if (st == TRANSCRIBE_OK && !hinted.empty()) {
++                        pc->raw_tokens = merge_readings(pm->tok, hinted, pc->raw_tokens);
++                    }
++                }
+                 break;
+             case HostHeadKind::RNNT:
+                 st = decode_rnnt_greedy(pm->host_decoder, enc, T_enc, d_enc, pc->n_threads, pc->raw_tokens);

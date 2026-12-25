@@ -52,7 +52,9 @@ git clone --recurse-submodules <repo-url>
 `-Pndk=<version>` and `-PbuildTools=<version>` use other installed versions of
 those tools.
 
-New code lives in `app/src/heardnote`. The rest comes from Scrib.
+New code lives in `app/src/heardnote`. The rest comes from Scrib. The build applies
+`app/src/main/jni/transcribe/spoken-language.patch` to transcribe.cpp, so that Parakeet
+can be told which language to expect.
 
 ## License
 

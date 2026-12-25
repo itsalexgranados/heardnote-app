@@ -31,8 +31,8 @@ class FirstModelTest {
     }
 
     @Test
-    fun onlyMultilingualWhisperIsToldTheLanguage() {
-        assertFalse(FirstModel.usesLanguage(FirstModel.PARAKEET))
+    fun multilingualModelsAreToldTheLanguage() {
+        assertTrue(FirstModel.usesLanguage(FirstModel.PARAKEET))
         assertFalse(FirstModel.usesLanguage("ggml-base.en-q8_0.bin"))
         assertTrue(FirstModel.usesLanguage("ggml-small-q8_0.bin"))
     }

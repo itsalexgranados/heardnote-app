@@ -81,6 +81,7 @@
     <string name="heardnote_model_intro">Es lo que entiende tu voz. Se descarga una vez y funciona sin conexión.</string>
     <string name="heardnote_model_language">Idioma que más hablas</string>
     <string name="heardnote_language_any">Varios, o que lo detecte</string>
+    <string name="heardnote_language_search">Buscar idioma</string>
     <string name="heardnote_model_others">Ver otros modelos</string>
     <string name="heardnote_model_size">%1$d MB</string>
     <string name="heardnote_model_later">Puedes cambiarlo en Ajustes, donde está la lista completa.</string>
@@ -103,6 +104,12 @@
     <string name="heardnote_folder_title">Carpeta de grabaciones</string>
     <string name="heardnote_folder_private">Dentro de la app</string>
     <string name="heardnote_folder_existing">¿Ya tienes grabaciones? Elige su carpeta</string>
+    <string name="heardnote_earlier_title">Grabaciones de antes</string>
+    <string name="heardnote_earlier_message">%1$s ya estaba en este móvil. Permite el acceso a tu música y audio para ver aquí sus grabaciones.</string>
+    <string name="heardnote_earlier_show">Mostrarlas</string>
+    <string name="heardnote_earlier_denied">Sin ese acceso, Android oculta esas grabaciones. Puedes permitirlo en los ajustes del móvil.</string>
+    <string name="heardnote_earlier_texts_title">¿Recuperar también sus textos?</string>
+    <string name="heardnote_earlier_texts_message">En la pantalla siguiente, toca «Usar esta carpeta» y luego «Permitir».</string>
     <string name="heardnote_folder_permission_title">Mostrar los audios de esta carpeta</string>
     <string name="heardnote_folder_permission_message">Android te pedirá acceso a tu música y tus audios. Heardnote lo usa para mostrar y reproducir las grabaciones que ya hay en la carpeta.</string>
     <string name="heardnote_folder_denied">Sin ese acceso no se pueden guardar grabaciones en esa carpeta. Se sigue usando la anterior.</string>

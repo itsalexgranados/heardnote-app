@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -130,7 +128,7 @@ private fun ModelStep(
     val model = ModelCatalog.byFileName(chosen) ?: return
     val size = model.approxBytes / 1_000_000
     val download = {
-        // Parakeet hears the language by itself; Whisper does better when it is told.
+        // Without it a word on its own is easily heard as another language.
         if (language.isNotEmpty() && FirstModel.usesLanguage(chosen)) ModelManager.setLanguage(context, language)
         else ModelManager.clearLanguage(context)
         onDownload(chosen)
@@ -204,36 +202,20 @@ private fun FieldLabel(text: Int) {
 @Composable
 private fun LanguageField(code: String, locale: Locale, onPick: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val detect = stringResource(R.string.heardnote_language_any)
-    fun name(of: String) = if (of.isEmpty()) detect else Locale.forLanguageTag(of).getDisplayLanguage(locale)
-        .replaceFirstChar { it.titlecase(locale) }
-    var open by remember { mutableStateOf(false) }
-    val codes = remember(locale) {
-        val collator = java.text.Collator.getInstance(locale)
-        (LanguageCatalog.LANGUAGES.map { it.code } + ModelCatalog.PARAKEET_LANGUAGES + locale.language)
-            .distinct().sortedWith { a, b -> collator.compare(name(a), name(b)) }
-    }
-    Box {
-        Surface(
-            onClick = withTapFeedback { open = true }, color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().testTag("heardnote/welcome/language")
-        ) {
-            Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name(code), fontSize = 17.sp, color = cs.onSurface, modifier = Modifier.weight(1f))
-                Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
-            }
-        }
-        DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 420.dp)) {
-            (listOf("") + codes).forEach { option ->
-                DropdownMenuItem(
-                    text = {
-                        Text(name(option), fontSize = 16.sp, fontWeight = if (option == code) FontWeight.Bold else FontWeight.Normal)
-                    },
-                    onClick = { open = false; onPick(option) }
-                )
-            }
+    var open by rememberSaveable { mutableStateOf(false) }
+    Surface(
+        onClick = withTapFeedback { open = true }, color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().testTag("heardnote/welcome/language")
+    ) {
+        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (code.isEmpty()) stringResource(R.string.heardnote_language_any) else languageName(code, locale),
+                fontSize = 17.sp, color = cs.onSurface, modifier = Modifier.weight(1f)
+            )
+            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
         }
     }
+    if (open) LanguagePicker(code, onDismiss = { open = false }) { open = false; onPick(it) }
 }
 
 // Closed it shows the model in use; open, every model that suits the language and the phone.

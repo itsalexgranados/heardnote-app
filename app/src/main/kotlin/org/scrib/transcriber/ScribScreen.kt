@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -517,6 +518,8 @@ private fun SettingsTab(
                 stringResource(R.string.heardnote_settings_model), state.activeName ?: stringResource(R.string.no_active_model)
             ) { onPage(SettingsPage.Models) }
             RowDivider()
+            SpokenLanguageEntry()
+            RowDivider()
             SettingsRow(
                 stringResource(R.string.dict_entry_title),
                 stringResource(if (state.dictionaryEnabled) R.string.dict_entry_on else R.string.dict_entry_sub),
@@ -593,6 +596,24 @@ private fun SettingsTab(
                 item { StatusBox(state.statusMsg, state.statusError) }
             }
         }
+    }
+}
+
+@Composable
+private fun SpokenLanguageEntry() {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    var code by remember { mutableStateOf(ModelManager.language(context).orEmpty()) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    SettingsRow(
+        stringResource(R.string.heardnote_model_language),
+        if (code.isEmpty()) stringResource(R.string.heardnote_language_any) else languageName(code, locale),
+        tag = "heardnote/settings/language"
+    ) { open = true }
+    if (open) LanguagePicker(code, onDismiss = { open = false }) {
+        open = false
+        code = it
+        if (it.isEmpty()) ModelManager.clearLanguage(context) else ModelManager.setLanguage(context, it)
     }
 }
 
@@ -726,8 +747,8 @@ private fun RowText(title: String, subtitle: String?, color: Color, modifier: Mo
 private fun BottomBar(selected: ScribTab, tabs: List<ScribTab>, onSelect: (ScribTab) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column {
-        Surface(color = cs.background) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(52.dp).selectableGroup()) {
+        Surface(color = cs.surfaceContainer) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp).selectableGroup()) {
                 tabs.forEach { t ->
                     val on = t == selected
                     val select = withTapFeedback { onSelect(t) }
@@ -742,9 +763,25 @@ private fun BottomBar(selected: ScribTab, tabs: List<ScribTab>, onSelect: (Scrib
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
+                        Box(
+                            Modifier
+                                .size(width = 48.dp, height = 32.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (on) cs.primaryContainer else Color.Transparent)
+                                .clickable(onClick = select),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painterResource(t.icon),
+                                contentDescription = stringResource(t.labelRes),
+                                tint = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             stringResource(t.labelRes),
-                            fontSize = 15.sp,
+                            fontSize = 10.sp, lineHeight = 11.sp,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                             color = if (on) cs.primary else cs.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis

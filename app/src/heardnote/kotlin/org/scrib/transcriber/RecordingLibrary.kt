@@ -108,6 +108,7 @@ object RecordingLibrary {
         val app = context.applicationContext
         worker.execute {
             try {
+                RecordingFolder.lookForEarlier(app)
                 for (entry in TranscriptHistory.insideTheApp(app)) {
                     if (RecordingForegroundService.state.value != null || TranscriptionRun.state.value?.running == true) break
                     var inside = entry.audio ?: continue

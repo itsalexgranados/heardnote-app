@@ -1,3 +1,17 @@
+# transcribe.cpp stays as published; what the app needs on top of it is applied here once.
+find_package(Git REQUIRED)
+set(app_patch "${CMAKE_CURRENT_LIST_DIR}/spoken-language.patch")
+file(LOCK "${CMAKE_BINARY_DIR}/../app-patch.lock" GUARD FILE TIMEOUT 60)
+execute_process(COMMAND "${GIT_EXECUTABLE}" apply --reverse --check --ignore-whitespace "${app_patch}"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" RESULT_VARIABLE app_patch_missing OUTPUT_QUIET ERROR_QUIET)
+if (app_patch_missing)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace "${app_patch}"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" RESULT_VARIABLE app_patch_failed)
+    if (app_patch_failed)
+        message(FATAL_ERROR "spoken-language.patch no longer applies to transcribe.cpp")
+    endif ()
+endif ()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${app_patch}")
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 

@@ -42,7 +42,7 @@ internal object FirstModel {
     }
 
     fun usesLanguage(fileName: String): Boolean =
-        fileName.startsWith("ggml-") && !ModelCatalog.isEnglishOnly(fileName)
+        fileName == PARAKEET || (fileName.startsWith("ggml-") && !ModelCatalog.isEnglishOnly(fileName))
 
     fun reason(fileName: String): Int = when (fileName) {
         PARAKEET -> R.string.heardnote_why_parakeet

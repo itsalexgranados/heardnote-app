@@ -81,6 +81,7 @@
     <string name="heardnote_model_intro">It is what understands your voice. You download it once and it works offline.</string>
     <string name="heardnote_model_language">Language you speak most</string>
     <string name="heardnote_language_any">Several, or detect it</string>
+    <string name="heardnote_language_search">Search languages</string>
     <string name="heardnote_model_others">See other models</string>
     <string name="heardnote_model_size">%1$d MB</string>
     <string name="heardnote_model_later">You can change it in Settings, where the full list is.</string>
@@ -103,6 +104,12 @@
     <string name="heardnote_folder_title">Recordings folder</string>
     <string name="heardnote_folder_private">Inside the app</string>
     <string name="heardnote_folder_existing">Already have recordings? Choose their folder</string>
+    <string name="heardnote_earlier_title">Recordings from before</string>
+    <string name="heardnote_earlier_message">%1$s was already on this phone. Allow access to your music and audio to see its recordings here.</string>
+    <string name="heardnote_earlier_show">Show them</string>
+    <string name="heardnote_earlier_denied">Without that access Android hides those recordings. You can allow it in the phone\'s settings.</string>
+    <string name="heardnote_earlier_texts_title">Bring back their texts too?</string>
+    <string name="heardnote_earlier_texts_message">On the next screen, tap \"Use this folder\" and then \"Allow\".</string>
     <string name="heardnote_folder_permission_title">Show the audio in this folder</string>
     <string name="heardnote_folder_permission_message">Android will ask for access to your music and audio. Heardnote uses it to list and play the recordings already in the folder.</string>
     <string name="heardnote_folder_denied">Without that access, recordings can\'t be kept in this folder. The previous one is still in use.</string>

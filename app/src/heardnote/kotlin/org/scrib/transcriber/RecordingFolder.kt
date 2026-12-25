@@ -17,6 +17,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
 
 // The folder of the phone where finished recordings live, in sight of the user and of other apps, so
 // that they outlive the app. Audio that was already there is listed next to our own; it gets a
@@ -26,6 +27,7 @@ internal object RecordingFolder {
     private const val LOG_TAG = "RecordingFolder"
     private const val PREFS = "recording_folder"
     private const val PATH = "path"
+    private const val EARLIER = "earlier"
     private const val DOCUMENTS = "com.android.externalstorage.documents"
     private const val FOUND = "folder-"
     private const val DEFAULT_NAME = "Voice Notes"
@@ -56,6 +58,28 @@ internal object RecordingFolder {
 
     fun canReadAll(context: Context): Boolean =
         context.checkSelfPermission(readPermission()) == PackageManager.PERMISSION_GRANTED
+
+    // Whether the folder was there before this installation, with recordings Android doesn't show yet.
+    val earlier = MutableStateFlow(false)
+
+    // Has to run before anything is saved, since that creates the folder.
+    fun lookForEarlier(context: Context) {
+        val prefs = prefs(context)
+        if (!prefs.contains(EARLIER)) {
+            val there = current(context)?.isDirectory == true
+            prefs.edit().putBoolean(EARLIER, there).apply()
+        }
+        earlier.value = prefs.getBoolean(EARLIER, false) && !canReadAll(context)
+    }
+
+    fun earlierDone(context: Context) {
+        prefs(context).edit().putBoolean(EARLIER, false).apply()
+        earlier.value = false
+    }
+
+    // Texts next to the audio that this installation has no way to read yet.
+    fun hasNotes(context: Context): Boolean =
+        current(context)?.let { File(it, NOTES).isDirectory && document(context, it) == null } == true
 
     // Where the folder picker opens.
     fun start(context: Context): Uri? {
