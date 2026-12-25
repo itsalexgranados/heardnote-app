@@ -1,4 +1,4 @@
-# Grabadora (provisional name)
+# Heardnote
 
 An Android voice recorder that keeps your audio, transcribes it on the phone and
 plays it back in step with the text. Nothing is uploaded: the app only goes
@@ -42,7 +42,7 @@ git clone --recurse-submodules <repo-url>
 `-Pndk=<version>` and `-PbuildTools=<version>` use other installed versions of
 those tools.
 
-New code lives in `app/src/grabadora`, to keep changes to Scrib's own files
+New code lives in `app/src/heardnote`, to keep changes to Scrib's own files
 small and its updates easy to merge.
 
 ## License

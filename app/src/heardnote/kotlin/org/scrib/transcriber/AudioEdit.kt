@@ -169,7 +169,7 @@ internal object AudioEdit {
             id = UUID.randomUUID().toString(),
             savedAtMs = System.currentTimeMillis(),
             title = context.getString(
-                R.string.grabadora_edited_title,
+                R.string.heardnote_edited_title,
                 entry.title ?: entry.fileName.removeSuffix("." + entry.audio.orEmpty().substringAfterLast('.'))
             ),
             favorite = false

@@ -15,8 +15,8 @@ def local = !remote
 def tinyAsr = local && project.hasProperty('withTinyAsr')
 def communityModels = local && project.hasProperty('withCommunityModels')
 def suffix = max ? '.max' : remote ? '.remote' : ''
-def appName = 'Grabadora' + (max ? ' Max' : remote ? ' Remote' : '')
-def launcher = 'ic_grabadora'
+def appName = 'Heardnote' + (max ? ' Max' : remote ? ' Remote' : '')
+def launcher = 'ic_heardnote'
 def launcherRound = launcher
 
 android {
@@ -27,7 +27,7 @@ android {
 
     defaultConfig {
         // The namespace stays Scrib's so its changes keep merging cleanly.
-        applicationId "io.github.itsalexgranados.grabadora${suffix}"
+        applicationId "io.github.itsalexgranados.heardnote${suffix}"
         minSdk 26
         targetSdk 35
         versionCode 1
@@ -144,8 +144,8 @@ android {
         main {
             kotlin.srcDirs += 'src/main/kotlin'
             // Everything this fork adds, apart from Scrib's own sources.
-            kotlin.srcDirs += 'src/grabadora/kotlin'
-            res.srcDirs += 'src/grabadora/res'
+            kotlin.srcDirs += 'src/heardnote/kotlin'
+            res.srcDirs += 'src/heardnote/res'
             if (local) {
                 // whisper.cpp, its JNI wrapper and the wav the self test runs on.
                 kotlin.srcDirs += 'src/local/kotlin'
@@ -166,7 +166,7 @@ android {
             kotlin.srcDirs += 'src/debug/kotlin'
         }
         test {
-            kotlin.srcDirs += 'src/grabadora/test/kotlin'
+            kotlin.srcDirs += 'src/heardnote/test/kotlin'
             if (local) {
                 kotlin.srcDirs += 'src/local/test/kotlin'
             }

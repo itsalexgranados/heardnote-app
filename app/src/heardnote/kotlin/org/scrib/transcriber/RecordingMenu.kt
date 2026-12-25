@@ -92,7 +92,7 @@ internal fun RecordingMenu(
                 }.isSuccess
             }
             Toast.makeText(
-                context, if (saved) R.string.grabadora_audio_saved else R.string.grabadora_audio_save_failed,
+                context, if (saved) R.string.heardnote_audio_saved else R.string.heardnote_audio_save_failed,
                 Toast.LENGTH_SHORT
             ).show()
             onClose()
@@ -102,8 +102,8 @@ internal fun RecordingMenu(
         MenuPage.Rename -> RenameDialog(title, onDismiss = onClose, onRename = { onClose(); onRename(it) })
         MenuPage.Delete -> AlertDialog(
             onDismissRequest = onClose,
-            title = { Text(stringResource(R.string.grabadora_delete_title)) },
-            text = { Text(stringResource(R.string.grabadora_delete_message)) },
+            title = { Text(stringResource(R.string.heardnote_delete_title)) },
+            text = { Text(stringResource(R.string.heardnote_delete_message)) },
             confirmButton = {
                 TactileTextButton(onClick = { onClose(); onDelete() }) {
                     Text(stringResource(R.string.action_delete), color = cs.error)
@@ -135,43 +135,43 @@ internal fun RecordingMenu(
                         value = withContext(Dispatchers.IO) { AudioLengths.of(context, entry.audio) }
                     }
                     Fact(
-                        R.drawable.ic_grabadora_clock,
+                        R.drawable.ic_heardnote_clock,
                         DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT).format(Date(entry.savedAtMs))
                     )
                     val size = audio?.let { Formatter.formatShortFileSize(context, it.length()) }
                     Fact(
-                        R.drawable.ic_grabadora_phone,
-                        listOfNotNull(stringResource(R.string.grabadora_on_device), length?.let(::lengthText), size)
+                        R.drawable.ic_heardnote_phone,
+                        listOfNotNull(stringResource(R.string.heardnote_on_device), length?.let(::lengthText), size)
                             .joinToString(", ")
                     )
                     Spacer(Modifier.height(16.dp))
                     Group(
                         listOfNotNull(
-                            Option(R.drawable.ic_edit, R.string.grabadora_edit_title) { page = MenuPage.Rename },
+                            Option(R.drawable.ic_edit, R.string.heardnote_edit_title) { page = MenuPage.Rename },
                             Option(R.drawable.ic_action_share, R.string.action_share) { page = MenuPage.Share },
                             onEdit?.takeIf { audio != null }?.let {
-                                Option(R.drawable.ic_grabadora_cut, R.string.grabadora_edit_audio) { onClose(); it() }
+                                Option(R.drawable.ic_heardnote_cut, R.string.heardnote_edit_audio) { onClose(); it() }
                             },
-                            Option(R.drawable.ic_grabadora_delete, R.string.action_delete) { page = MenuPage.Delete }
+                            Option(R.drawable.ic_heardnote_delete, R.string.action_delete) { page = MenuPage.Delete }
                         )
                     )
                     Spacer(Modifier.height(12.dp))
                     Group(
                         listOfNotNull(
                             onSearch?.takeIf { entry.text.isNotBlank() }?.let {
-                                Option(R.drawable.ic_grabadora_search, R.string.grabadora_search_text) { onClose(); it() }
+                                Option(R.drawable.ic_heardnote_search, R.string.heardnote_search_text) { onClose(); it() }
                             },
                             onTranscribe?.takeIf { audio != null }?.let {
                                 Option(
-                                    R.drawable.ic_grabadora_retranscribe,
-                                    if (entry.text.isBlank()) R.string.grabadora_transcribe
-                                    else R.string.grabadora_transcribe_again
+                                    R.drawable.ic_heardnote_retranscribe,
+                                    if (entry.text.isBlank()) R.string.heardnote_transcribe
+                                    else R.string.heardnote_transcribe_again
                                 ) { onClose(); it() }
                             },
                             onSpeed?.let {
                                 val next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
                                 Option(
-                                    R.drawable.ic_grabadora_speed, R.string.grabadora_speed, speedText(speed)
+                                    R.drawable.ic_heardnote_speed, R.string.heardnote_speed, speedText(speed)
                                 ) { it(next) }
                             }
                         )
@@ -181,21 +181,21 @@ internal fun RecordingMenu(
                     Group(
                         listOfNotNull(
                             audio?.let {
-                                Option(R.drawable.ic_action_share, R.string.grabadora_share_audio) {
+                                Option(R.drawable.ic_action_share, R.string.heardnote_share_audio) {
                                     onClose()
                                     shareAudio(context, it, title)
                                 }
                             },
-                            Option(R.drawable.ic_grabadora_text, R.string.grabadora_share_text) {
+                            Option(R.drawable.ic_heardnote_text, R.string.heardnote_share_text) {
                                 onClose()
                                 shareText(context, entry.text, title)
                             }.takeIf { entry.text.isNotBlank() },
                             audio?.let {
-                                Option(R.drawable.ic_action_save, R.string.grabadora_save_audio) {
+                                Option(R.drawable.ic_action_save, R.string.heardnote_save_audio) {
                                     saveAudio.launch("${title.removeSuffix(".${it.extension}")}.${it.extension}")
                                 }
                             },
-                            Option(R.drawable.ic_action_copy, R.string.grabadora_text_options) {
+                            Option(R.drawable.ic_action_copy, R.string.heardnote_text_options) {
                                 onClose()
                                 onOpenText()
                             }.takeIf { entry.text.isNotBlank() }

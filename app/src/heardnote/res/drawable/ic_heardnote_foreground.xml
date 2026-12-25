@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Scaled to stay whole when the launcher cuts the icon as a circle. -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.86" android:scaleY="0.86">
+        <path android:strokeColor="#FF7A59" android:strokeWidth="10" android:strokeLineCap="round"
+            android:pathData="M29,43V65M46,30V78" />
+        <path android:strokeColor="#FFF3DF" android:strokeWidth="10" android:strokeLineCap="round"
+            android:pathData="M64,34H80M64,54H80M64,74H70" />
+    </group>
+</vector>

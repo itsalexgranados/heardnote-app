@@ -543,7 +543,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         if (items.isEmpty()) return
         if (!TranscriptionRun.startFiles(ctx, items.map { (uri, name) -> uri to (name ?: "audio") }, range, denoise)) {
-            toast(R.string.grabadora_busy)
+            toast(R.string.heardnote_busy)
         }
     }
 
@@ -677,7 +677,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (TranscriptionRun.running) {
-            toast(R.string.grabadora_busy); return
+            toast(R.string.heardnote_busy); return
         }
         val file = File(recordingsDir(), str(R.string.record_name, stamp()) + RECORDING_EXTENSION)
         try {

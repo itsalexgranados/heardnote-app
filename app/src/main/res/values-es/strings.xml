@@ -86,7 +86,7 @@
     <string name="notif_transcribing">Transcribiendo</string>
     <string name="recording">Grabando</string>
     <string name="record_hint">Habla al micrófono. La grabación se transcribe en este teléfono y luego se descarta.</string>
-    <string name="record_hint_background">La grabación y la transcripción continúan al cambiar de aplicación. Detenlas desde la notificación o vuelve a Grabadora.</string>
+    <string name="record_hint_background">La grabación y la transcripción continúan al cambiar de aplicación. Detenlas desde la notificación o vuelve a Heardnote.</string>
     <string name="record_hint_remote">Habla al micrófono. La grabación se sube a %1$s, se transcribe allí y luego se descarta.</string>
     <string name="record_name">Grabación %1$s</string>
     <string name="record_denied">Se necesita acceso al micrófono para grabar.</string>
@@ -103,7 +103,7 @@
     <string name="ime_stats_title">Estadísticas del teclado de voz</string>
     <string name="ime_stats_sub">Sesiones, palabras y tiempo dictado. Apagado: no se recoge nada.</string>
     <string name="ime_stats_line">%1$d sesiones · %2$d palabras · %3$s dictando</string>
-    <string name="ime_label">Grabadora Voz</string>
+    <string name="ime_label">Heardnote Voz</string>
     <string name="ime_entry_title">Teclado de voz</string>
     <string name="ime_entry_sub">Dicta en cualquier app</string>
     <string name="ime_ready">Toca el micrófono y dicta.</string>
@@ -117,8 +117,8 @@
     <string name="ime_dictate_digits">Dictar dígitos</string>
     <string name="ime_digits_hint">Di los dígitos de uno en uno</string>
     <string name="ime_digits_retry">No se reconoció el número. Di los dígitos de uno en uno.</string>
-    <string name="ime_needs_model">Aún no hay modelo de voz — abre Grabadora y descarga uno.</string>
-    <string name="ime_needs_endpoint">Aún no hay punto final de transcripción: abre Grabadora y configura uno.</string>
+    <string name="ime_needs_model">Aún no hay modelo de voz — abre Heardnote y descarga uno.</string>
+    <string name="ime_needs_endpoint">Aún no hay punto final de transcripción: abre Heardnote y configura uno.</string>
     <string name="ime_layout_buttons_title">Botones de distribución</string>
     <string name="ime_layout_buttons_show">Mostrar botones de distribución</string>
     <string name="ime_layout_buttons_hint">Elige las distribuciones activadas. El orden de selección será el orden de los botones. Desactívalo para conservar un único botón de teclado genérico.</string>
@@ -178,7 +178,7 @@
     <string name="run_self_test">Autoprueba con clip de ejemplo</string>
     <string name="delete_model_q">¿Eliminar modelo?</string>
     <string name="lang_entry_title">Encuentra un modelo para tu idioma</string>
-    <string name="lang_entry_sub">Elige un idioma — Grabadora descarga el modelo adecuado</string>
+    <string name="lang_entry_sub">Elige un idioma — Heardnote descarga el modelo adecuado</string>
     <string name="your_language">Tu idioma</string>
     <string name="lang_dialog_hint">Un modelo multilingüe cubre ~99 idiomas — esto elige un buen tamaño y lo descarga.</string>
     <string name="lang_auto">Detección automática</string>
@@ -298,7 +298,7 @@
     <string name="keyboard_height_tall">Alta</string>
     <string name="keyboard_delete_words_title">Borrar palabras enteras</string>
     <string name="keyboard_delete_words_sub">La tecla de borrar quita la palabra anterior en vez de un solo carácter en los campos de texto normales.</string>
-    <string name="keyboard_keep_open_title">Mantener abierto el teclado de Grabadora</string>
+    <string name="keyboard_keep_open_title">Mantener abierto el teclado de Heardnote</string>
     <string name="keyboard_keep_open_sub">Al detener, termina la transcripción sin volver al teclado anterior.</string>
     <string name="keyboard_select_final_title">Seleccionar el dictado final</string>
     <string name="keyboard_select_final_sub">Al detener el teclado por voz, selecciona solo el texto del último dictado si no se ha editado.</string>
@@ -312,7 +312,7 @@
     <string name="preview_video_frame">Fotograma del vídeo</string>
     <string name="external_file_action_title">Abrir audio o vídeo</string>
     <string name="external_file_transcribe">Transcribir</string>
-    <string name="external_file_needs_model">Elige un modelo de transcripción en Grabadora antes de procesar este archivo.</string>
+    <string name="external_file_needs_model">Elige un modelo de transcripción en Heardnote antes de procesar este archivo.</string>
     <string name="file_denoise">Reducir el ruido de fondo (GTCRN)</string>
     <string name="file_denoise_default">Reducir el ruido por defecto</string>
     <string name="file_denoise_default_sub">Deja marcada la reducción de ruido al abrir un archivo de audio o vídeo para transcribirlo.</string>

@@ -163,7 +163,7 @@ internal fun RecordingScreen(
             ) {
                 TactileIconButton(onClick = onClose) {
                     Icon(
-                        painterResource(R.drawable.ic_grabadora_back), stringResource(R.string.grabadora_back_label),
+                        painterResource(R.drawable.ic_heardnote_back), stringResource(R.string.heardnote_back_label),
                         Modifier.size(24.dp)
                     )
                 }
@@ -173,9 +173,9 @@ internal fun RecordingScreen(
                     modifier = Modifier.weight(1f).padding(start = 8.dp)
                 )
                 FavoriteButton(entry)
-                TactileIconButton(onClick = { menu = true }, enabled = canChange, modifier = Modifier.testTag("grabadora/menu")) {
+                TactileIconButton(onClick = { menu = true }, enabled = canChange, modifier = Modifier.testTag("heardnote/menu")) {
                     Icon(
-                        painterResource(R.drawable.ic_grabadora_more), stringResource(R.string.grabadora_more),
+                        painterResource(R.drawable.ic_heardnote_more), stringResource(R.string.heardnote_more),
                         Modifier.size(24.dp)
                     )
                 }
@@ -197,7 +197,7 @@ internal fun RecordingScreen(
             )
             if (player.failed) {
                 Text(
-                    stringResource(R.string.grabadora_playback_failed), color = cs.error,
+                    stringResource(R.string.heardnote_playback_failed), color = cs.error,
                     modifier = Modifier.padding(20.dp)
                 )
             } else {
@@ -224,7 +224,7 @@ internal fun FavoriteButton(entry: TranscriptHistory.Entry) {
     }) {
         Icon(
             painterResource(if (entry.favorite) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
-            stringResource(if (entry.favorite) R.string.grabadora_unfavorite else R.string.grabadora_favorite),
+            stringResource(if (entry.favorite) R.string.heardnote_unfavorite else R.string.heardnote_favorite),
             Modifier.size(24.dp), tint = if (entry.favorite) cs.primary else cs.onSurfaceVariant
         )
     }
@@ -235,7 +235,7 @@ private fun SearchBar(
     query: String, match: Int, found: Int, onQuery: (String) -> Unit, onMatch: (Int) -> Unit, onClose: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val label = stringResource(R.string.grabadora_search_text)
+    val label = stringResource(R.string.heardnote_search_text)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Row(
@@ -243,24 +243,24 @@ private fun SearchBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         TactileIconButton(onClick = onClose) {
-            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.grabadora_search_clear), Modifier.size(24.dp))
+            Icon(painterResource(R.drawable.ic_close), stringResource(R.string.heardnote_search_clear), Modifier.size(24.dp))
         }
         Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text(label, fontSize = 17.sp, color = cs.onSurfaceVariant)
             BasicTextField(
                 query, onQuery, singleLine = true, cursorBrush = SolidColor(cs.primary),
                 textStyle = TextStyle(fontSize = 17.sp, color = cs.onSurface),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("grabadora/search/text")
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("heardnote/search/text")
                     .semantics { contentDescription = label }
             )
         }
         if (query.isNotBlank()) {
             Text(if (found == 0) "0" else "${match + 1}/$found", fontSize = 14.sp, color = cs.onSurfaceVariant)
             TactileIconButton(onClick = { onMatch((match - 1 + found) % found) }, enabled = found > 1) {
-                Icon(painterResource(R.drawable.ic_chevron_up), stringResource(R.string.grabadora_previous), Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.ic_chevron_up), stringResource(R.string.heardnote_previous), Modifier.size(24.dp))
             }
             TactileIconButton(onClick = { onMatch((match + 1) % found) }, enabled = found > 1) {
-                Icon(painterResource(R.drawable.ic_chevron_down), stringResource(R.string.grabadora_next), Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.ic_chevron_down), stringResource(R.string.heardnote_next), Modifier.size(24.dp))
             }
         }
     }
@@ -295,16 +295,16 @@ private fun Transcript(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
         ) {
-            Text(stringResource(R.string.grabadora_no_text), color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.heardnote_no_text), color = cs.onSurfaceVariant)
             Button(onClick = onTranscribe, enabled = canTranscribe) {
-                Text(stringResource(R.string.grabadora_transcribe))
+                Text(stringResource(R.string.heardnote_transcribe))
             }
         }
         return
     }
     val byLine = remember(matches) { matches.groupBy { it.line } }
     LazyColumn(
-        Modifier.fillMaxSize().testTag("grabadora/transcript"), state = list,
+        Modifier.fillMaxSize().testTag("heardnote/transcript"), state = list,
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
         itemsIndexed(lines) { index, line ->

@@ -124,9 +124,9 @@ private val BOTTOM_TABS = listOf(ScribTab.Home, ScribTab.File)
 
 internal enum class SettingsPage(val labelRes: Int) {
     Main(R.string.nav_settings),
-    Models(R.string.grabadora_settings_models),
-    Keyboard(R.string.grabadora_settings_keyboard),
-    Advanced(R.string.grabadora_settings_advanced)
+    Models(R.string.heardnote_settings_models),
+    Keyboard(R.string.heardnote_settings_keyboard),
+    Advanced(R.string.heardnote_settings_advanced)
 }
 
 @Composable
@@ -338,7 +338,7 @@ internal fun ScribScreen(
                 AppBar(onSettings = { openSettings(SettingsPage.Main) })
             } else {
                 SettingsBar(
-                    stringResource(if (tab == ScribTab.Settings) settingsPage.labelRes else R.string.grabadora_settings_keys),
+                    stringResource(if (tab == ScribTab.Settings) settingsPage.labelRes else R.string.heardnote_settings_keys),
                     onBack = goBack
                 )
             }
@@ -969,7 +969,7 @@ private fun SettingsTab(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.history_clear_title)) },
-            text = { Text(stringResource(R.string.grabadora_clear_message)) },
+            text = { Text(stringResource(R.string.heardnote_clear_message)) },
             confirmButton = {
                 TactileTextButton(onClick = { confirmClear = false; onClearHistory() }) {
                     Text(stringResource(R.string.history_clear_all), color = cs.error)
@@ -989,12 +989,12 @@ private fun SettingsTab(
         if (page == SettingsPage.Main) {
             if (state.firstRun) item { NudgeCard(state, actions, onOpenSettings = { onPage(SettingsPage.Models) }) }
             item {
-                ServiceCard("◆", stringResource(R.string.grabadora_settings_model), state.activeName ?: stringResource(R.string.no_active_model)) { onPage(SettingsPage.Models) }
+                ServiceCard("◆", stringResource(R.string.heardnote_settings_model), state.activeName ?: stringResource(R.string.no_active_model)) { onPage(SettingsPage.Models) }
             }
             item { DictionaryEntry(state.dictionaryEnabled, onOpenDictionary) }
             item { AppThemeEntry() }
             item {
-                ServiceCard("⚙", stringResource(R.string.grabadora_settings_advanced), stringResource(R.string.grabadora_settings_advanced_sub)) { onPage(SettingsPage.Advanced) }
+                ServiceCard("⚙", stringResource(R.string.heardnote_settings_advanced), stringResource(R.string.heardnote_settings_advanced_sub)) { onPage(SettingsPage.Advanced) }
             }
             item { ServiceCard("ⓘ", stringResource(R.string.about), tag = "scrib/appbar/about", onClick = onAbout) }
         }
@@ -1006,7 +1006,7 @@ private fun SettingsTab(
             items(rows, key = { "short:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
             if (BuildConfig.LOCAL_MODELS) item { LanguageEntry(onPickLanguage) }
             item {
-                ServiceCard("＋", stringResource(R.string.grabadora_all_models), stringResource(R.string.grabadora_all_models_sub)) { onAllModels(true) }
+                ServiceCard("＋", stringResource(R.string.heardnote_all_models), stringResource(R.string.heardnote_all_models_sub)) { onAllModels(true) }
             }
             if (state.statusMsg.isNotEmpty()) item { StatusBox(state.statusMsg, state.statusError) }
         }
@@ -1087,7 +1087,7 @@ private fun SettingsTab(
         }
         if (page == SettingsPage.Keyboard) {
             item {
-                ServiceCard("⌨", stringResource(R.string.grabadora_settings_keys), stringResource(R.string.grabadora_settings_keys_sub)) { onOpenKeys() }
+                ServiceCard("⌨", stringResource(R.string.heardnote_settings_keys), stringResource(R.string.heardnote_settings_keys_sub)) { onOpenKeys() }
             }
             if (BuildConfig.LOCAL_MODELS) {
                 item {
@@ -1121,11 +1121,11 @@ private fun SettingsTab(
             }
             if (BuildConfig.LOCAL_MODELS) item { SkipSilenceEntry(state, onSkipSilence) }
             item {
-                ServiceCard("⌨", stringResource(R.string.grabadora_settings_keyboard), stringResource(R.string.grabadora_settings_keyboard_sub)) { onPage(SettingsPage.Keyboard) }
+                ServiceCard("⌨", stringResource(R.string.heardnote_settings_keyboard), stringResource(R.string.heardnote_settings_keyboard_sub)) { onPage(SettingsPage.Keyboard) }
             }
             if (canClear) {
                 item {
-                    ServiceCard("✕", stringResource(R.string.grabadora_clear_all)) { confirmClear = true }
+                    ServiceCard("✕", stringResource(R.string.heardnote_clear_all)) { confirmClear = true }
                 }
             }
         }
@@ -1374,7 +1374,7 @@ private fun AppBar(onSettings: () -> Unit) {
         Spacer(Modifier.width(9.dp))
         Text(stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, letterSpacing = (-0.6).sp)
         Spacer(Modifier.weight(1f))
-        TactileIconButton(onClick = onSettings, modifier = Modifier.testTag("grabadora/settings")) {
+        TactileIconButton(onClick = onSettings, modifier = Modifier.testTag("heardnote/settings")) {
             Icon(
                 painterResource(R.drawable.ic_tab_settings), stringResource(R.string.nav_settings),
                 Modifier.size(24.dp), tint = cs.onSurfaceVariant
@@ -1392,7 +1392,7 @@ private fun SettingsBar(title: String, onBack: () -> Unit) {
     ) {
         TactileIconButton(onClick = onBack) {
             Icon(
-                painterResource(R.drawable.ic_grabadora_back), stringResource(R.string.grabadora_back_label),
+                painterResource(R.drawable.ic_heardnote_back), stringResource(R.string.heardnote_back_label),
                 Modifier.size(24.dp), tint = cs.onBackground
             )
         }
@@ -1431,9 +1431,15 @@ private fun StatusCard(state: ScribUiState, onOpenSettings: (() -> Unit)? = null
                     }
                 }
             } else {
-                Text(stringResource(if (BuildConfig.LOCAL_MODELS) R.string.no_active_model else R.string.no_active_endpoint), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                Text(stringResource(if (BuildConfig.LOCAL_MODELS) R.string.pick_model_hint else R.string.pick_endpoint_hint), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 5.dp))
-                if (onOpenSettings != null) {
+                val coming = (state.standard + state.custom + state.sherpaRows).firstOrNull { it.state == RowState.Downloading }
+                Text(coming?.name ?: stringResource(if (BuildConfig.LOCAL_MODELS) R.string.no_active_model else R.string.no_active_endpoint), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                Text(
+                    if (coming != null) stringResource(R.string.downloading_pct, coming.progress)
+                    else stringResource(if (BuildConfig.LOCAL_MODELS) R.string.heardnote_pick_model else R.string.pick_endpoint_hint),
+                    fontSize = 13.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 5.dp)
+                )
+                if (coming != null) LinearProgressIndicator({ coming.progress / 100f }, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                else if (onOpenSettings != null) {
                     TactileTextButton(onClick = onOpenSettings, modifier = Modifier.padding(top = 2.dp)) {
                         Text(stringResource(R.string.nav_settings), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.primary)
                     }
@@ -1457,7 +1463,7 @@ private fun NudgeCard(state: ScribUiState, actions: Actions, onOpenSettings: (()
             Text(
                 stringResource(
                     if (!BuildConfig.LOCAL_MODELS) R.string.nudge_remote_body
-                    else if (parakeet) R.string.grabadora_nudge_parakeet else R.string.nudge_body
+                    else if (parakeet) R.string.heardnote_nudge_parakeet else R.string.nudge_body
                 ),
                 fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = cs.onPrimaryContainer, lineHeight = 20.sp,
                 modifier = Modifier.padding(top = 8.dp)

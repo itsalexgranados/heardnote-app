@@ -43,7 +43,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 modifier = Modifier.padding(top = 6.dp, bottom = 24.dp)
             )
 
-            Body(stringResource(R.string.grabadora_about))
+            Body(stringResource(R.string.heardnote_about))
             Body("https://github.com/23rd/Scrib")
             Spacer(Modifier.height(14.dp))
 

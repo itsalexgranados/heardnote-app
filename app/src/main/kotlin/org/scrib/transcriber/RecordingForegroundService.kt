@@ -122,7 +122,7 @@ class RecordingForegroundService : Service() {
         stream.reportTimestamps = true
         val reader = current.spool.reader()
         stream.start()
-        Thread({ reader.use { feed(current, it, stream) } }, "grabadora-feed").start()
+        Thread({ reader.use { feed(current, it, stream) } }, "heardnote-feed").start()
     }
 
     // The model reads the recording at its own pace, however far behind the microphone it falls.
@@ -350,7 +350,7 @@ class RecordingForegroundService : Service() {
             .setContentTitle(getString(
                 when {
                     finishing -> R.string.notif_transcribing
-                    paused -> R.string.grabadora_paused
+                    paused -> R.string.heardnote_paused
                     else -> R.string.recording
                 }
             ))
@@ -360,7 +360,7 @@ class RecordingForegroundService : Service() {
             .setOnlyAlertOnce(true)
         if (!finishing) {
             builder.addAction(
-                if (paused) action(R.string.grabadora_resume, RESUME) else action(R.string.grabadora_pause, PAUSE)
+                if (paused) action(R.string.heardnote_resume, RESUME) else action(R.string.heardnote_pause, PAUSE)
             )
             builder.addAction(action(R.string.action_save, STOP))
         }

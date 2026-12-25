@@ -110,7 +110,7 @@ internal fun RecordingsTab(
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().testTag("grabadora/recordings"),
+            Modifier.fillMaxSize().testTag("heardnote/recordings"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp)
         ) {
             if (header != null && !inFolder) item(key = "header") { header() }
@@ -126,8 +126,8 @@ internal fun RecordingsTab(
             if (shown.isEmpty() && run == null) {
                 item(key = "empty") {
                     Text(
-                        if (query.isBlank()) stringResource(R.string.grabadora_empty)
-                        else stringResource(R.string.grabadora_no_matches, query.trim()),
+                        if (query.isBlank()) stringResource(R.string.heardnote_empty)
+                        else stringResource(R.string.heardnote_no_matches, query.trim()),
                         fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 72.dp)
                     )
@@ -161,7 +161,7 @@ internal fun RecordingsTab(
             shape = CircleShape, color = if (finishing == null) cs.error else cs.surfaceContainer,
             contentColor = if (finishing == null) cs.onError else cs.onSurfaceVariant, shadowElevation = 4.dp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).size(76.dp)
-                .testTag("grabadora/record").semantics { contentDescription = recordLabel }
+                .testTag("heardnote/record").semantics { contentDescription = recordLabel }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_tab_mic), null, Modifier.size(34.dp))
@@ -185,13 +185,13 @@ private fun FavoritesFolder(count: Int, onOpen: () -> Unit) {
     Surface(
         onClick = withTapFeedback(onOpen), color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer,
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("grabadora/favorites")
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("heardnote/favorites")
     ) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_star_filled), null, Modifier.size(22.dp))
             Spacer(Modifier.width(14.dp))
             Text(
-                stringResource(R.string.grabadora_favorites), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                stringResource(R.string.heardnote_favorites), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
             Surface(color = cs.surface, contentColor = cs.onSurface, shape = CircleShape) {
@@ -210,12 +210,12 @@ private fun FolderHeader(onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         TactileIconButton(onClick = onBack) {
             Icon(
-                painterResource(R.drawable.ic_grabadora_back), stringResource(R.string.grabadora_back_label),
+                painterResource(R.drawable.ic_heardnote_back), stringResource(R.string.heardnote_back_label),
                 Modifier.size(24.dp), tint = cs.onSurface
             )
         }
         Text(
-            stringResource(R.string.grabadora_favorites), fontSize = 20.sp, fontWeight = FontWeight.Medium,
+            stringResource(R.string.heardnote_favorites), fontSize = 20.sp, fontWeight = FontWeight.Medium,
             color = cs.onSurface, modifier = Modifier.padding(start = 8.dp)
         )
     }
@@ -224,26 +224,26 @@ private fun FolderHeader(onBack: () -> Unit) {
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val label = stringResource(R.string.grabadora_search)
+    val label = stringResource(R.string.heardnote_search)
     Surface(color = cs.surfaceContainer, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.heightIn(min = 52.dp).padding(start = 18.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(painterResource(R.drawable.ic_grabadora_search), null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_heardnote_search), null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) Text(label, fontSize = 15.sp, color = cs.onSurfaceVariant)
                 BasicTextField(
                     query, onQuery, singleLine = true, cursorBrush = SolidColor(cs.primary),
                     textStyle = TextStyle(fontSize = 15.sp, color = cs.onSurface),
-                    modifier = Modifier.fillMaxWidth().testTag("grabadora/search")
+                    modifier = Modifier.fillMaxWidth().testTag("heardnote/search")
                         .semantics { contentDescription = label }
                 )
             }
             if (query.isNotEmpty()) TactileIconButton(onClick = { onQuery("") }) {
                 Icon(
-                    painterResource(R.drawable.ic_close), stringResource(R.string.grabadora_search_clear),
+                    painterResource(R.drawable.ic_close), stringResource(R.string.heardnote_search_clear),
                     Modifier.size(20.dp), tint = cs.onSurfaceVariant
                 )
             }
@@ -283,12 +283,12 @@ private fun RecordingRow(
                 onClick = onOpen,
                 // A recording being transcribed has to stay where its text will be written.
                 onLongClick = if (busy) null else onMenu,
-                onLongClickLabel = stringResource(R.string.grabadora_more)
+                onLongClickLabel = stringResource(R.string.heardnote_more)
             ).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 18.dp)
         ) {
             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (entry.favorite) Icon(
-                    painterResource(R.drawable.ic_star_filled), stringResource(R.string.grabadora_favorites),
+                    painterResource(R.drawable.ic_star_filled), stringResource(R.string.heardnote_favorites),
                     Modifier.padding(end = 6.dp).size(20.dp), tint = cs.primary
                 )
                 Text(
@@ -300,7 +300,7 @@ private fun RecordingRow(
                 } else if (entry.audio != null) {
                     TactileIconButton(onClick = onPlay) {
                         Icon(
-                            painterResource(R.drawable.ic_grabadora_play), stringResource(R.string.grabadora_play),
+                            painterResource(R.drawable.ic_heardnote_play), stringResource(R.string.heardnote_play),
                             Modifier.size(26.dp), tint = cs.primary
                         )
                     }
@@ -310,7 +310,7 @@ private fun RecordingRow(
                 Row {
                     Text(time, fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
                     Text(
-                        if (entry.audio == null) stringResource(R.string.grabadora_text_only)
+                        if (entry.audio == null) stringResource(R.string.heardnote_text_only)
                         else length?.let(::playbackClock).orEmpty(),
                         fontSize = 13.sp, color = cs.onSurfaceVariant
                     )
@@ -323,7 +323,7 @@ private fun RecordingRow(
                     Progress(percent)
                 } else if (entry.audio != null) {
                     if (entry.text.isBlank()) Text(
-                        stringResource(R.string.grabadora_no_text), fontSize = 13.sp, color = cs.primary
+                        stringResource(R.string.heardnote_no_text), fontSize = 13.sp, color = cs.primary
                     )
                     SpeechStrip(entry.segments, length ?: 0L)
                 }
@@ -353,7 +353,7 @@ private fun RunRow(run: TranscribeUi, onOpen: () -> Unit, onCancel: () -> Unit) 
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = withTapFeedback(onOpen), color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).testTag("grabadora/run")
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).testTag("heardnote/run")
     ) {
         Row(
             Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
@@ -379,7 +379,7 @@ private fun RunRow(run: TranscribeUi, onOpen: () -> Unit, onCancel: () -> Unit) 
 private fun Progress(percent: Int) {
     val cs = MaterialTheme.colorScheme
     Text(
-        if (percent < 0) stringResource(R.string.grabadora_in_progress)
+        if (percent < 0) stringResource(R.string.heardnote_in_progress)
         else stringResource(R.string.transcribing_pct, percent),
         fontSize = 13.sp, color = cs.primary
     )

@@ -109,7 +109,7 @@ private fun EditBar(onClose: () -> Unit, actions: @Composable () -> Unit) {
             Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_close), Modifier.size(24.dp))
         }
         Text(
-            stringResource(R.string.grabadora_edit_audio), fontSize = 20.sp, fontWeight = FontWeight.Medium,
+            stringResource(R.string.heardnote_edit_audio), fontSize = 20.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp)
         )
         actions()
@@ -179,9 +179,9 @@ private fun Editor(
             }
             saving = false
             if (saved == null) {
-                Toast.makeText(context, R.string.grabadora_audio_save_failed, Toast.LENGTH_LONG).show()
+                Toast.makeText(context, R.string.heardnote_audio_save_failed, Toast.LENGTH_LONG).show()
             } else {
-                if (!saved.exact) Toast.makeText(context, R.string.grabadora_edit_inexact, Toast.LENGTH_LONG).show()
+                if (!saved.exact) Toast.makeText(context, R.string.heardnote_edit_inexact, Toast.LENGTH_LONG).show()
                 onSaved(saved.id)
             }
         }
@@ -191,16 +191,16 @@ private fun Editor(
             TactileIconButton(
                 onClick = { steps = ArrayList(steps.dropLast(1)) }, enabled = steps.isNotEmpty() && !saving
             ) {
-                Icon(painterResource(R.drawable.ic_grabadora_undo), stringResource(R.string.grabadora_undo), Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.ic_heardnote_undo), stringResource(R.string.heardnote_undo), Modifier.size(24.dp))
             }
             TactileTextButton(
                 onClick = { askSave = true }, enabled = steps.isNotEmpty() && current != null && !saving,
-                modifier = Modifier.testTag("grabadora/edit/save")
+                modifier = Modifier.testTag("heardnote/edit/save")
             ) { Text(stringResource(R.string.action_save), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
         if (current == null || saving) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (failed) Text(stringResource(R.string.grabadora_audio_save_failed), color = cs.error)
+                if (failed) Text(stringResource(R.string.heardnote_audio_save_failed), color = cs.error)
                 else CircularProgressIndicator()
             }
             return@Column
@@ -244,9 +244,9 @@ private fun Editor(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            EdgeButton(R.string.grabadora_start_here, from, position < to) { from = position.toLong() }
+            EdgeButton(R.string.heardnote_start_here, from, position < to) { from = position.toLong() }
             if (entry.segments.isNotEmpty()) ViewToggle(textView, { textView = it })
-            EdgeButton(R.string.grabadora_end_here, to, position > from) { to = position.toLong() }
+            EdgeButton(R.string.heardnote_end_here, to, position > from) { to = position.toLong() }
         }
         Overview(
             current.levels, total, position, from, to,
@@ -256,7 +256,7 @@ private fun Editor(
         )
         Text(
             stringResource(
-                if (whole) R.string.grabadora_edit_hint else R.string.grabadora_selected,
+                if (whole) R.string.heardnote_edit_hint else R.string.heardnote_selected,
                 tenths(to - from), tenths(total)
             ),
             fontSize = 13.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
@@ -266,54 +266,54 @@ private fun Editor(
             Modifier.fillMaxWidth().height(80.dp).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CutButton(R.drawable.ic_grabadora_cut, R.string.grabadora_crop, canCut, Modifier.weight(1f), "crop") { cut(false) }
+            CutButton(R.drawable.ic_heardnote_cut, R.string.heardnote_crop, canCut, Modifier.weight(1f), "crop") { cut(false) }
             Surface(
                 onClick = withTapFeedback {
                     if (player.playing) player.pause()
                     else player.playFrom(if (position in from until to - 100) position else from.toInt(), until = to.toInt())
                 },
                 color = cs.primary, contentColor = cs.onPrimary, shape = CircleShape,
-                modifier = Modifier.fillMaxHeight().width(88.dp).testTag("grabadora/edit/play")
+                modifier = Modifier.fillMaxHeight().width(88.dp).testTag("heardnote/edit/play")
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        painterResource(if (player.playing) R.drawable.ic_grabadora_pause else R.drawable.ic_grabadora_play),
-                        stringResource(if (player.playing) R.string.grabadora_pause else R.string.grabadora_play),
+                        painterResource(if (player.playing) R.drawable.ic_heardnote_pause else R.drawable.ic_heardnote_play),
+                        stringResource(if (player.playing) R.string.heardnote_pause else R.string.heardnote_play),
                         Modifier.size(30.dp)
                     )
                 }
             }
-            CutButton(R.drawable.ic_grabadora_delete, R.string.grabadora_remove, canCut, Modifier.weight(1f), "remove") { cut(true) }
+            CutButton(R.drawable.ic_heardnote_delete, R.string.heardnote_remove, canCut, Modifier.weight(1f), "remove") { cut(true) }
         }
     }
     // An imported file loses quality when it is written again, so it is never replaced.
     val replaceable = original.file == audio
     if (askSave) AlertDialog(
         onDismissRequest = { askSave = false },
-        title = { Text(stringResource(R.string.grabadora_edit_save_title)) },
+        title = { Text(stringResource(R.string.heardnote_edit_save_title)) },
         text = {
-            Text(stringResource(if (replaceable) R.string.grabadora_edit_save_message else R.string.grabadora_edit_save_import))
+            Text(stringResource(if (replaceable) R.string.heardnote_edit_save_message else R.string.heardnote_edit_save_import))
         },
         confirmButton = {
-            TactileTextButton(onClick = { save(copy = true) }) { Text(stringResource(R.string.grabadora_save_copy)) }
+            TactileTextButton(onClick = { save(copy = true) }) { Text(stringResource(R.string.heardnote_save_copy)) }
         },
         dismissButton = {
             if (replaceable) TactileTextButton(onClick = { save(copy = false) }) {
-                Text(stringResource(R.string.grabadora_replace), color = cs.error)
+                Text(stringResource(R.string.heardnote_replace), color = cs.error)
             } else TactileTextButton(onClick = { askSave = false }) { Text(stringResource(R.string.action_cancel)) }
         }
     )
     if (askLeave) AlertDialog(
         onDismissRequest = { askLeave = false },
-        title = { Text(stringResource(R.string.grabadora_edit_leave_title)) },
-        text = { Text(stringResource(R.string.grabadora_edit_leave_message)) },
+        title = { Text(stringResource(R.string.heardnote_edit_leave_title)) },
+        text = { Text(stringResource(R.string.heardnote_edit_leave_message)) },
         confirmButton = {
             TactileTextButton(onClick = { askLeave = false; onClose() }) {
-                Text(stringResource(R.string.grabadora_discard), color = cs.error)
+                Text(stringResource(R.string.heardnote_discard), color = cs.error)
             }
         },
         dismissButton = {
-            TactileTextButton(onClick = { askLeave = false }) { Text(stringResource(R.string.grabadora_keep_editing)) }
+            TactileTextButton(onClick = { askLeave = false }) { Text(stringResource(R.string.heardnote_keep_editing)) }
         }
     )
 }
@@ -335,7 +335,7 @@ private fun CutButton(icon: Int, label: Int, enabled: Boolean, modifier: Modifie
     val color = if (enabled) cs.onSurface else cs.onSurface.copy(alpha = 0.38f)
     Surface(
         onClick = withTapFeedback(onClick), enabled = enabled, color = cs.surfaceContainerHigh, shape = CircleShape,
-        modifier = modifier.fillMaxHeight().testTag("grabadora/edit/$tag")
+        modifier = modifier.fillMaxHeight().testTag("heardnote/edit/$tag")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -361,7 +361,7 @@ private fun Overview(
     onDone: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val label = stringResource(R.string.grabadora_edit_overview)
+    val label = stringResource(R.string.heardnote_edit_overview)
     val bars = remember(levels) {
         val count = minOf(OVERVIEW_BARS, levels.size)
         FloatArray(count) { bar ->
@@ -377,7 +377,7 @@ private fun Overview(
     val seek by rememberUpdatedState(onSeek)
     val done by rememberUpdatedState(onDone)
     Canvas(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(72.dp).testTag("grabadora/edit/overview")
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(72.dp).testTag("heardnote/edit/overview")
             .semantics { contentDescription = label }
             // The handles start at the very edges, where a drag would otherwise mean going back.
             .systemGestureExclusion()

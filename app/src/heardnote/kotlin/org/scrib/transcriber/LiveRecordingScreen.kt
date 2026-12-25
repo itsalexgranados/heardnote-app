@@ -58,7 +58,7 @@ internal fun LiveRecordingScreen(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var textView by rememberSaveable { mutableStateOf(recording.transcribing) }
-    val name = recording.title ?: stringResource(R.string.grabadora_new_recording)
+    val name = recording.title ?: stringResource(R.string.heardnote_new_recording)
     // Back must not drop or end a take by accident: the buttons are the way out.
     BackHandler {}
     Surface(Modifier.fillMaxSize(), color = cs.surface) {
@@ -81,7 +81,7 @@ internal fun LiveRecordingScreen(
                 color = cs.onSurface, modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             Text(
-                stringResource(if (recording.paused) R.string.grabadora_paused else R.string.recording),
+                stringResource(if (recording.paused) R.string.heardnote_paused else R.string.recording),
                 fontSize = 14.sp, color = if (recording.paused) cs.onSurfaceVariant else cs.error,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
@@ -100,8 +100,8 @@ internal fun LiveRecordingScreen(
                         Text(
                             when {
                                 remoteHost != null -> stringResource(R.string.record_hint_remote, remoteHost)
-                                recording.transcribing -> stringResource(R.string.grabadora_live_hint)
-                                else -> stringResource(R.string.grabadora_later_hint)
+                                recording.transcribing -> stringResource(R.string.heardnote_live_hint)
+                                else -> stringResource(R.string.heardnote_later_hint)
                             },
                             fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant
                         )
@@ -117,35 +117,35 @@ internal fun LiveRecordingScreen(
             ) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     TactileTextButton(onClick = { confirmDiscard = true }) {
-                        Text(stringResource(R.string.grabadora_discard), fontSize = 16.sp, color = cs.onSurfaceVariant)
+                        Text(stringResource(R.string.heardnote_discard), fontSize = 16.sp, color = cs.onSurfaceVariant)
                     }
                 }
                 val action = stringResource(
                     when {
                         !recording.live -> R.string.action_stop
-                        recording.paused -> R.string.grabadora_resume
-                        else -> R.string.grabadora_pause
+                        recording.paused -> R.string.heardnote_resume
+                        else -> R.string.heardnote_pause
                     }
                 )
                 Surface(
                     onClick = withTapFeedback { if (recording.live) onPause(!recording.paused) else onSave() },
                     shape = CircleShape, color = cs.error, contentColor = cs.onError,
-                    modifier = Modifier.size(76.dp).testTag("grabadora/pause").semantics { contentDescription = action }
+                    modifier = Modifier.size(76.dp).testTag("heardnote/pause").semantics { contentDescription = action }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             painterResource(
                                 when {
-                                    !recording.live -> R.drawable.ic_grabadora_stop
+                                    !recording.live -> R.drawable.ic_heardnote_stop
                                     recording.paused -> R.drawable.ic_tab_mic
-                                    else -> R.drawable.ic_grabadora_pause
+                                    else -> R.drawable.ic_heardnote_pause
                                 }
                             ), null, Modifier.size(34.dp)
                         )
                     }
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    TactileTextButton(onClick = onSave, modifier = Modifier.testTag("grabadora/save")) {
+                    TactileTextButton(onClick = onSave, modifier = Modifier.testTag("heardnote/save")) {
                         Text(
                             stringResource(R.string.action_save), fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold, color = cs.primary
@@ -164,16 +164,16 @@ internal fun LiveRecordingScreen(
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text(stringResource(R.string.grabadora_discard_title)) },
-            text = { Text(stringResource(R.string.grabadora_discard_message)) },
+            title = { Text(stringResource(R.string.heardnote_discard_title)) },
+            text = { Text(stringResource(R.string.heardnote_discard_message)) },
             confirmButton = {
                 TactileTextButton(onClick = { confirmDiscard = false; onDiscard() }) {
-                    Text(stringResource(R.string.grabadora_discard), color = cs.error)
+                    Text(stringResource(R.string.heardnote_discard), color = cs.error)
                 }
             },
             dismissButton = {
                 TactileTextButton(onClick = { confirmDiscard = false }) {
-                    Text(stringResource(R.string.grabadora_keep_recording))
+                    Text(stringResource(R.string.heardnote_keep_recording))
                 }
             }
         )

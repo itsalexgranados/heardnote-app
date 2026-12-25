@@ -81,16 +81,16 @@ internal fun ViewToggle(text: Boolean, onText: (Boolean) -> Unit, modifier: Modi
     Row(modifier.clip(CircleShape).background(cs.surfaceContainerHighest).selectableGroup()) {
         listOf(false, true).forEach { option ->
             val chosen = option == text
-            val label = stringResource(if (option) R.string.grabadora_tab_transcript else R.string.grabadora_tab_audio)
+            val label = stringResource(if (option) R.string.heardnote_tab_transcript else R.string.heardnote_tab_audio)
             Box(
                 Modifier.size(52.dp).clip(CircleShape)
                     .background(if (chosen) cs.secondaryContainer else Color.Transparent)
                     .selectable(chosen, role = Role.Tab) { onText(option) }
-                    .testTag(if (option) "grabadora/view/text" else "grabadora/view/audio"),
+                    .testTag(if (option) "heardnote/view/text" else "heardnote/view/audio"),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painterResource(if (option) R.drawable.ic_grabadora_text else R.drawable.ic_tab_graphic_eq),
+                    painterResource(if (option) R.drawable.ic_heardnote_text else R.drawable.ic_tab_graphic_eq),
                     label, Modifier.size(24.dp), tint = if (chosen) cs.onSecondaryContainer else cs.onSurfaceVariant
                 )
             }
@@ -141,7 +141,7 @@ internal fun RunningWave(
         onScrub(dragged.toInt())
     }
     Canvas(
-        Modifier.fillMaxSize().testTag("grabadora/wave").draggable(
+        Modifier.fillMaxSize().testTag("heardnote/wave").draggable(
             drag, Orientation.Horizontal,
             onDragStarted = { dragged = now.toFloat() }, onDragStopped = { onScrubbed() }
         )
@@ -188,7 +188,7 @@ internal fun WaveOrWait(wave: Result<PlainWave>?, content: @Composable (PlainWav
     ) {
         if (wave == null) CircularProgressIndicator()
         Text(
-            stringResource(if (wave == null) R.string.grabadora_preparing else R.string.grabadora_no_wave),
+            stringResource(if (wave == null) R.string.heardnote_preparing else R.string.heardnote_no_wave),
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
         )
     }
@@ -197,7 +197,7 @@ internal fun WaveOrWait(wave: Result<PlainWave>?, content: @Composable (PlainWav
 @Composable
 internal fun PlayerControls(player: RecordingPlayer, position: Int, onScrub: (Int) -> Unit, onScrubbed: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val seekLabel = stringResource(R.string.grabadora_seek)
+    val seekLabel = stringResource(R.string.heardnote_seek)
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
         Slider(
             value = position.toFloat(),
@@ -215,18 +215,18 @@ internal fun PlayerControls(player: RecordingPlayer, position: Int, onScrub: (In
             JumpButton(5, forward = false, Modifier.weight(1f)) { player.seek(player.position - 5_000) }
             Surface(
                 onClick = withTapFeedback(player::toggle), color = cs.primary, contentColor = cs.onPrimary,
-                shape = CircleShape, modifier = Modifier.weight(2.4f).fillMaxHeight().testTag("grabadora/play")
+                shape = CircleShape, modifier = Modifier.weight(2.4f).fillMaxHeight().testTag("heardnote/play")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                 ) {
                     Icon(
-                        painterResource(if (player.playing) R.drawable.ic_grabadora_pause else R.drawable.ic_grabadora_play),
+                        painterResource(if (player.playing) R.drawable.ic_heardnote_pause else R.drawable.ic_heardnote_play),
                         null, Modifier.size(26.dp)
                     )
                     Text(
-                        stringResource(if (player.playing) R.string.grabadora_pause else R.string.grabadora_play),
+                        stringResource(if (player.playing) R.string.heardnote_pause else R.string.heardnote_play),
                         fontSize = 19.sp, maxLines = 1
                     )
                 }
@@ -239,14 +239,14 @@ internal fun PlayerControls(player: RecordingPlayer, position: Int, onScrub: (In
 @Composable
 private fun JumpButton(seconds: Int, forward: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val label = stringResource(if (forward) R.string.grabadora_forward else R.string.grabadora_back, seconds)
+    val label = stringResource(if (forward) R.string.heardnote_forward else R.string.heardnote_back, seconds)
     Surface(
         onClick = withTapFeedback(onClick), color = cs.surfaceContainerHigh, shape = CircleShape,
         modifier = modifier.fillMaxHeight().semantics { contentDescription = label }
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                painterResource(R.drawable.ic_grabadora_replay), null,
+                painterResource(R.drawable.ic_heardnote_replay), null,
                 Modifier.size(32.dp).graphicsLayer { scaleX = if (forward) -1f else 1f }, tint = cs.onSurface
             )
             Text(

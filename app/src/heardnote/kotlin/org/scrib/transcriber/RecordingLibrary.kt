@@ -58,7 +58,7 @@ object RecordingLibrary {
                     val recordedAt = part.lastModified()
                     val audio = WavSpool.repair(part)
                     TranscriptHistory.saveRecording(
-                        context, context.getString(R.string.grabadora_recovered), audio.name, recordedAt
+                        context, context.getString(R.string.heardnote_recovered), audio.name, recordedAt
                     )
                 }
             } catch (e: Exception) {
