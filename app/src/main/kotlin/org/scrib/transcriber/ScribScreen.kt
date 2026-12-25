@@ -108,7 +108,8 @@ internal data class Actions(
     val onAddUrl: (String) -> Unit,
     val onImport: (Uri, String?) -> Unit,
     val onSelfTest: () -> Unit,
-    val onTogglePinned: (String) -> Unit
+    val onTogglePinned: (String) -> Unit,
+    val onChooseModel: () -> Unit = {}
 )
 
 internal enum class ScribTab(val labelRes: Int, val icon: Int) {
@@ -183,7 +184,11 @@ internal fun ScribScreen(
     onAbout: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val actions = Actions(onDownload, onCancel, onUse, onDelete, onAddUrl, onImport, onSelfTest, onTogglePinned)
+    var chooseModel by rememberSaveable { mutableStateOf(false) }
+    val actions = Actions(
+        onDownload, onCancel, onUse, onDelete, onAddUrl, onImport, onSelfTest, onTogglePinned,
+        onChooseModel = { chooseModel = true }
+    )
     var tab by rememberSaveable { mutableStateOf(ScribTab.Home) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Main) }
     var allModels by rememberSaveable { mutableStateOf(false) }
@@ -203,8 +208,6 @@ internal fun ScribScreen(
     var openTextId by rememberSaveable { mutableStateOf<String?>(null) }
     // A run shows its progress in the list; its own dialog opens on request or once it ends.
     var showRun by rememberSaveable { mutableStateOf(false) }
-    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
-
     var modelFilter by rememberSaveable { mutableStateOf(ModelCatalogFilter.All) }
     var modelsExpanded by remember { mutableStateOf(SectionState.standardModels(context)) }
     var customExpanded by remember { mutableStateOf(SectionState.customModels(context)) }
@@ -223,8 +226,6 @@ internal fun ScribScreen(
             else -> onTranscribeFiles(uris.map { it to queryDisplayName(context, it) }, null, false)
         }
     }
-    // Already granted, and the contract answers without showing anything; a refusal is reported by
-    // the recording attempt itself.
     val exportScope = androidx.compose.runtime.rememberCoroutineScope()
     var denoiseUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingSource by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -284,23 +285,18 @@ internal fun ScribScreen(
             exportResult = R.string.denoise_export_failed
         }
     }
-    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    // A refusal is reported by the recording attempt itself.
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         onStartRecording()
     }
+    var explainMicrophone by rememberSaveable { mutableStateOf(false) }
+    var explainNotices by rememberSaveable { mutableStateOf(false) }
     // Asked for at the first run, where the shade is about to become the only place the progress
     // shows. A refusal costs the notification, not the run.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val started = recording?.live == true || (transcription != null && !state.benchmarkBatch.running)
     LaunchedEffect(started) {
-        if (started && android.os.Build.VERSION.SDK_INT >= 33) {
-            notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (Changelog.shouldAnnounce(context)) {
-            showWhatsNew = true
-        }
+        if (started && FirstSteps.shouldAskNotices(context)) explainNotices = true
     }
 
     LaunchedEffect(AppNav.pendingTab) {
@@ -349,7 +345,7 @@ internal fun ScribScreen(
                     onFolder = { favoritesOpen = it },
                     run = transcription?.takeIf { it.running && !state.benchmarkBatch.running },
                     finishing = recording?.takeIf { it.finishing },
-                    onRecord = { microphone.launch(android.Manifest.permission.RECORD_AUDIO) },
+                    onRecord = { if (FirstSteps.canRecord(context)) onStartRecording() else explainMicrophone = true },
                     onOpen = { entry, play -> playOnOpen = play; openHistoryId = entry.id },
                     onOpenRun = { showRun = true },
                     onCancelRun = onCancelTranscription,
@@ -577,14 +573,35 @@ internal fun ScribScreen(
             dismissButton = { TactileTextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
-    if (showWhatsNew) {
-        val release = remember { Changelog.load(context).firstOrNull() }
-        if (release != null) {
-            WhatsNewDialog(release, onClose = {
-                showWhatsNew = false
-                Changelog.markAnnounced(context)
-            })
+    if (explainMicrophone) PermissionReason(
+        R.string.heardnote_mic_title,
+        if (FirstSteps.shouldAskNotices(context)) R.string.heardnote_mic_notices_message else R.string.heardnote_mic_message,
+        onContinue = {
+            explainMicrophone = false
+            microphone.launch(FirstSteps.recordPermissions(context))
+            FirstSteps.noticesAsked(context)
+        },
+        onDismiss = { explainMicrophone = false }
+    )
+    if (explainNotices) PermissionReason(
+        R.string.heardnote_notices_title, R.string.heardnote_notices_message,
+        onContinue = {
+            explainNotices = false
+            FirstSteps.noticesAsked(context)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        onDismiss = { explainNotices = false; FirstSteps.noticesAsked(context) }
+    )
+    var welcome by rememberSaveable { mutableStateOf(FirstSteps.welcomePending(context)) }
+    if (state.firstRun && (chooseModel || (welcome && externalFile == null))) {
+        val close = {
+            chooseModel = false
+            welcome = false
+            FirstSteps.welcomed(context)
         }
+        WelcomeScreen(modelOnly = chooseModel, onDownload = { close(); onDownload(it) }, onClose = close)
     }
 }
 
@@ -1366,11 +1383,7 @@ private fun AppBar(onSettings: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
-            Bar(9.dp, cs.primary, 1f)
-            Bar(18.dp, cs.primary, 1f)
-            Bar(13.dp, cs.primary, 0.6f)
-        }
+        HeardnoteMark(20.dp)
         Spacer(Modifier.width(9.dp))
         Text(stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, letterSpacing = (-0.6).sp)
         Spacer(Modifier.weight(1f))
@@ -1399,11 +1412,6 @@ private fun SettingsBar(title: String, onBack: () -> Unit) {
         Spacer(Modifier.width(4.dp))
         Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = cs.onBackground)
     }
-}
-
-@Composable
-private fun Bar(h: androidx.compose.ui.unit.Dp, color: Color, alpha: Float) {
-    Box(Modifier.width(3.dp).height(h).clip(RoundedCornerShape(2.dp)).background(color.copy(alpha = alpha)))
 }
 
 @Composable
@@ -1453,29 +1461,28 @@ private fun StatusCard(state: ScribUiState, onOpenSettings: (() -> Unit)? = null
 @Composable
 private fun NudgeCard(state: ScribUiState, actions: Actions, onOpenSettings: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val parakeet = remember { FirstModel.parakeetFits(context) }
-    val base = state.standard.firstOrNull { it.id == FirstModel.PARAKEET }.takeIf { parakeet }
-        ?: state.standard.firstOrNull { it.recommended }
     Surface(color = cs.primaryContainer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
             Text(stringResource(R.string.setup_transcription), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = cs.onPrimaryContainer)
             Text(
                 stringResource(
-                    if (!BuildConfig.LOCAL_MODELS) R.string.nudge_remote_body
-                    else if (parakeet) R.string.heardnote_nudge_parakeet else R.string.nudge_body
+                    if (BuildConfig.LOCAL_MODELS) R.string.heardnote_nudge else R.string.nudge_remote_body
                 ),
                 fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = cs.onPrimaryContainer, lineHeight = 20.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            if (state.statusError && state.statusMsg.isNotEmpty()) Text(
+                state.statusMsg, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer,
                 modifier = Modifier.padding(top = 8.dp)
             )
             if (BuildConfig.LOCAL_MODELS) {
                 Surface(
                     color = cs.primary, shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clickableRow(RoundedCornerShape(22.dp)) { base?.let { actions.onDownload(it.id) } }
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).clickableRow(RoundedCornerShape(22.dp)) { actions.onChooseModel() }
                 ) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            if (base != null) stringResource(R.string.download_named_size, base.name, base.sizeMb) else stringResource(R.string.action_download),
+                            stringResource(R.string.heardnote_choose_model),
                             fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = cs.onPrimary
                         )
                     }
@@ -2291,25 +2298,6 @@ private fun DictionaryEntry(enabled: Boolean, onClick: () -> Unit) {
             Text("›", fontSize = 22.sp, color = cs.onSurfaceVariant)
         }
     }
-}
-
-@Composable
-private fun WhatsNewDialog(release: Changelog.Release, onClose: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onClose,
-        containerColor = cs.background,
-        tonalElevation = 0.dp,
-        title = { Text(stringResource(R.string.whats_new_title, release.version)) },
-        text = {
-            Column {
-                release.lines.forEach { line ->
-                    Text(line, fontSize = 13.sp, lineHeight = 19.sp, color = cs.onSurfaceVariant)
-                }
-            }
-        },
-        confirmButton = { TactileTextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) } }
-    )
 }
 
 @Composable

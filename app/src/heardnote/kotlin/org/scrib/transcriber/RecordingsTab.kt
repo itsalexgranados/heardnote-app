@@ -158,8 +158,8 @@ internal fun RecordingsTab(
         val recordLabel = stringResource(R.string.nav_record)
         if (!inFolder) Surface(
             onClick = withTapFeedback { focus.clearFocus(); onRecord() }, enabled = finishing == null,
-            shape = CircleShape, color = if (finishing == null) cs.error else cs.surfaceContainer,
-            contentColor = if (finishing == null) cs.onError else cs.onSurfaceVariant, shadowElevation = 4.dp,
+            shape = CircleShape, color = if (finishing == null) cs.primary else cs.surfaceContainer,
+            contentColor = if (finishing == null) cs.onPrimary else cs.onSurfaceVariant, shadowElevation = 4.dp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).size(76.dp)
                 .testTag("heardnote/record").semantics { contentDescription = recordLabel }
         ) {

@@ -25,7 +25,9 @@ transcription. Its own documentation is in [SCRIB.md](SCRIB.md).
 - The settings keep only what a recorder needs. Scrib's benchmarks, live stats,
   floating dock and media pausing are no longer shown.
 - A recording can be paused and resumed, and the microphone is released meanwhile.
-- Phones with enough memory are offered Parakeet as their first model.
+- A short welcome suggests a speech model for your language and your phone, which
+  is Parakeet when there is enough memory for it, and lets you pick another.
+- The app has its own icon and colors.
 - Android's automatic cloud backup is off, so recordings stay on the phone.
 
 Recordings are uncompressed WAV files, about 115 MB per hour.

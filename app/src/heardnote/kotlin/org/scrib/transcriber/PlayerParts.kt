@@ -84,14 +84,14 @@ internal fun ViewToggle(text: Boolean, onText: (Boolean) -> Unit, modifier: Modi
             val label = stringResource(if (option) R.string.heardnote_tab_transcript else R.string.heardnote_tab_audio)
             Box(
                 Modifier.size(52.dp).clip(CircleShape)
-                    .background(if (chosen) cs.secondaryContainer else Color.Transparent)
+                    .background(if (chosen) cs.onPrimaryContainer else Color.Transparent)
                     .selectable(chosen, role = Role.Tab) { onText(option) }
                     .testTag(if (option) "heardnote/view/text" else "heardnote/view/audio"),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painterResource(if (option) R.drawable.ic_heardnote_text else R.drawable.ic_tab_graphic_eq),
-                    label, Modifier.size(24.dp), tint = if (chosen) cs.onSecondaryContainer else cs.onSurfaceVariant
+                    label, Modifier.size(24.dp), tint = if (chosen) cs.primaryContainer else cs.onSurfaceVariant
                 )
             }
         }

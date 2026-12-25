@@ -82,7 +82,7 @@ internal fun LiveRecordingScreen(
             )
             Text(
                 stringResource(if (recording.paused) R.string.heardnote_paused else R.string.recording),
-                fontSize = 14.sp, color = if (recording.paused) cs.onSurfaceVariant else cs.error,
+                fontSize = 14.sp, color = if (recording.paused) cs.onSurfaceVariant else cs.primary,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             Spacer(Modifier.height(16.dp))
@@ -129,7 +129,7 @@ internal fun LiveRecordingScreen(
                 )
                 Surface(
                     onClick = withTapFeedback { if (recording.live) onPause(!recording.paused) else onSave() },
-                    shape = CircleShape, color = cs.error, contentColor = cs.onError,
+                    shape = CircleShape, color = cs.primary, contentColor = cs.onPrimary,
                     modifier = Modifier.size(76.dp).testTag("heardnote/pause").semantics { contentDescription = action }
                 ) {
                     Box(contentAlignment = Alignment.Center) {

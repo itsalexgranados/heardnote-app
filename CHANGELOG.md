@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0
+
+- Keeps the audio of every recording and of the audio files you import.
+- Plays recordings back in step with their text: tap a sentence to hear it.
+- Never loses audio if the transcription is slow, fails or is cancelled.
+- Helps you choose the speech model that suits your language and your phone.
+- Shows all your recordings by month, with a search over names and texts.
+- Switches between the sound waves and the transcript with one tap.
+- Edits recordings: crop them or remove any part, and the text follows.
+- Keeps your favorites in a folder of their own at the top of the list.
+- Shares the audio or the text, and changes the playback speed.
+- Has far fewer settings, with the full list of models one tap away.
+- Lets you pause and resume a recording.
