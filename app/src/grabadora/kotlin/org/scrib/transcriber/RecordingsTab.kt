@@ -3,6 +3,7 @@ package org.scrib.transcriber
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -17,21 +18,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,7 +39,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -54,10 +57,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +73,9 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun RecordingsTab(
     history: List<TranscriptHistory.Entry>,
+    // Favorites are a view of their own, over the same recordings.
+    folderOpen: Boolean,
+    onFolder: (Boolean) -> Unit,
     // A file being transcribed, and the recording whose text is still being completed.
     run: TranscribeUi?,
     finishing: RecordingUi?,
@@ -78,26 +86,41 @@ internal fun RecordingsTab(
     onCancelFinishing: () -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
+    // Null while a transcription is running or there is no model.
+    onTranscribe: ((String) -> Unit)?,
+    onEdit: (TranscriptHistory.Entry) -> Unit,
+    onOpenText: (TranscriptHistory.Entry) -> Unit,
     header: (@Composable () -> Unit)?
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
-    var renameId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
-    val search = remember(history) { RecordingSearch(history) }
+    var menuId by rememberSaveable { mutableStateOf<String?>(null) }
+    val favorites = remember(history) { history.filter { it.favorite } }
+    // Taking the last star away leaves nothing to look at in there.
+    val inFolder = folderOpen && favorites.isNotEmpty()
+    LaunchedEffect(inFolder) { onFolder(inFolder) }
+    val search = remember(history, inFolder) { RecordingSearch(if (inFolder) favorites else history) }
     val shown = remember(search, query) { search.find(query) }
-    val days = remember(shown) { shown.groupBy { dayOf(it.savedAtMs) } }
+    val months = remember(shown) { shown.groupBy { YearMonth.from(dayOf(it.savedAtMs)) } }
     val focus = LocalFocusManager.current
-    BackHandler(query.isNotEmpty()) { query = ""; focus.clearFocus() }
+    BackHandler(query.isNotEmpty() || inFolder) {
+        if (query.isNotEmpty()) query = "" else onFolder(false)
+        focus.clearFocus()
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().testTag("grabadora/recordings"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp)
         ) {
-            if (header != null) item(key = "header") { header() }
-            if (history.isNotEmpty()) item(key = "search") { SearchField(query) { query = it } }
-            if (run != null && query.isBlank() && history.none { it.id == run.historyId }) {
+            if (header != null && !inFolder) item(key = "header") { header() }
+            if (history.isNotEmpty() && !inFolder) item(key = "search") { SearchField(query) { query = it } }
+            if (inFolder) {
+                item(key = "folder") { FolderHeader { onFolder(false) } }
+            } else if (favorites.isNotEmpty() && query.isBlank()) {
+                item(key = "folder") { FavoritesFolder(favorites.size) { focus.clearFocus(); onFolder(true) } }
+            }
+            if (run != null && !inFolder && query.isBlank() && history.none { it.id == run.historyId }) {
                 item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
             }
             if (shown.isEmpty() && run == null) {
@@ -110,11 +133,11 @@ internal fun RecordingsTab(
                     )
                 }
             }
-            days.forEach { (day, entries) ->
-                item(key = "day:$day") {
+            months.forEach { (month, entries) ->
+                item(key = "month:$month") {
                     Text(
-                        dayLabel(day), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.primary,
-                        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 4.dp)
+                        monthLabel(month), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface,
+                        modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 12.dp)
                     )
                 }
                 items(entries, key = { it.id }) { entry ->
@@ -127,14 +150,13 @@ internal fun RecordingsTab(
                         onOpen = { focus.clearFocus(); onOpen(entry, false) },
                         onPlay = { focus.clearFocus(); onOpen(entry, true) },
                         onCancel = if (running != null) onCancelRun else onCancelFinishing,
-                        onRename = { renameId = entry.id },
-                        onDelete = { deleteId = entry.id }
+                        onMenu = { focus.clearFocus(); menuId = entry.id }
                     )
                 }
             }
         }
         val recordLabel = stringResource(R.string.nav_record)
-        Surface(
+        if (!inFolder) Surface(
             onClick = withTapFeedback { focus.clearFocus(); onRecord() }, enabled = finishing == null,
             shape = CircleShape, color = if (finishing == null) cs.error else cs.surfaceContainer,
             contentColor = if (finishing == null) cs.onError else cs.onSurfaceVariant, shadowElevation = 4.dp,
@@ -146,27 +168,55 @@ internal fun RecordingsTab(
             }
         }
     }
-    renameId?.let { id ->
+    menuId?.let { id ->
         history.firstOrNull { it.id == id }?.let { entry ->
-            RenameDialog(
-                entry.title ?: entry.fileName,
-                onDismiss = { renameId = null }, onRename = { renameId = null; onRename(id, it) }
+            RecordingMenu(
+                entry, onClose = { menuId = null }, onRename = { onRename(id, it) }, onDelete = { onDelete(id) },
+                onOpenText = { onOpenText(entry) }, onEdit = { onEdit(entry) },
+                onTranscribe = onTranscribe?.let { { it(id) } }
             )
         }
     }
-    deleteId?.let { id ->
-        AlertDialog(
-            onDismissRequest = { deleteId = null },
-            title = { Text(stringResource(R.string.grabadora_delete_title)) },
-            text = { Text(stringResource(R.string.grabadora_delete_message)) },
-            confirmButton = {
-                TactileTextButton(onClick = { deleteId = null; onDelete(id) }) {
-                    Text(stringResource(R.string.action_delete), color = cs.error)
-                }
-            },
-            dismissButton = {
-                TactileTextButton(onClick = { deleteId = null }) { Text(stringResource(R.string.action_cancel)) }
+}
+
+@Composable
+private fun FavoritesFolder(count: Int, onOpen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = withTapFeedback(onOpen), color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("grabadora/favorites")
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_star_filled), null, Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(
+                stringResource(R.string.grabadora_favorites), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Surface(color = cs.surface, contentColor = cs.onSurface, shape = CircleShape) {
+                Text(
+                    count.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 26.dp).padding(horizontal = 6.dp, vertical = 3.dp)
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun FolderHeader(onBack: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        TactileIconButton(onClick = onBack) {
+            Icon(
+                painterResource(R.drawable.ic_grabadora_back), stringResource(R.string.grabadora_back_label),
+                Modifier.size(24.dp), tint = cs.onSurface
+            )
+        }
+        Text(
+            stringResource(R.string.grabadora_favorites), fontSize = 20.sp, fontWeight = FontWeight.Medium,
+            color = cs.onSurface, modifier = Modifier.padding(start = 8.dp)
         )
     }
 }
@@ -212,71 +262,90 @@ private fun RecordingRow(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onCancel: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit
+    onMenu: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    var menu by remember { mutableStateOf(false) }
     val length by produceState(AudioLengths.known(entry.audio), entry.audio) {
         value = withContext(Dispatchers.IO) { AudioLengths.of(context, entry.audio) }
     }
     val excerpt = remember(entry.text, query) { if (query.isBlank()) null else searchExcerpt(entry.text, query) }
-    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.savedAtMs))
-    Box {
-        Row(
-            Modifier.fillMaxWidth().combinedClickable(
+    val locale = LocalConfiguration.current.locales[0]
+    val time = remember(entry.savedAtMs, locale) {
+        SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEdMMMjmm"), locale)
+            .format(Date(entry.savedAtMs))
+    }
+    Surface(
+        color = cs.surfaceContainer, shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+    ) {
+        Column(
+            Modifier.combinedClickable(
                 onClick = onOpen,
                 // A recording being transcribed has to stay where its text will be written.
-                onLongClick = if (busy) null else ({ menu = true }),
+                onLongClick = if (busy) null else onMenu,
                 onLongClickLabel = stringResource(R.string.grabadora_more)
-            ).padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            ).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 18.dp)
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    entry.title ?: entry.fileName, fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                    color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
+            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (entry.favorite) Icon(
+                    painterResource(R.drawable.ic_star_filled), stringResource(R.string.grabadora_favorites),
+                    Modifier.padding(end = 6.dp).size(20.dp), tint = cs.primary
                 )
                 Text(
-                    listOfNotNull(
-                        time,
-                        if (entry.audio == null) stringResource(R.string.grabadora_text_only) else length?.let(::lengthText)
-                    ).joinToString(", "),
-                    fontSize = 13.sp, color = cs.onSurfaceVariant
+                    entry.title ?: entry.fileName, fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                    color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
-                when {
-                    busy -> Progress(percent)
-                    excerpt != null -> Text(
-                        excerpt, fontSize = 13.sp, lineHeight = 18.sp, color = cs.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                if (busy) {
+                    TactileTextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+                } else if (entry.audio != null) {
+                    TactileIconButton(onClick = onPlay) {
+                        Icon(
+                            painterResource(R.drawable.ic_grabadora_play), stringResource(R.string.grabadora_play),
+                            Modifier.size(26.dp), tint = cs.primary
+                        )
+                    }
+                }
+            }
+            Column(Modifier.padding(end = 8.dp)) {
+                Row {
+                    Text(time, fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Text(
+                        if (entry.audio == null) stringResource(R.string.grabadora_text_only)
+                        else length?.let(::playbackClock).orEmpty(),
+                        fontSize = 13.sp, color = cs.onSurfaceVariant
                     )
-                    entry.text.isBlank() -> Text(
+                }
+                if (excerpt != null) Text(
+                    excerpt, fontSize = 13.sp, lineHeight = 18.sp, color = cs.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                )
+                if (busy) {
+                    Progress(percent)
+                } else if (entry.audio != null) {
+                    if (entry.text.isBlank()) Text(
                         stringResource(R.string.grabadora_no_text), fontSize = 13.sp, color = cs.primary
                     )
+                    SpeechStrip(entry.segments, length ?: 0L)
                 }
             }
-            if (busy) {
-                TactileTextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
-            } else if (entry.audio != null) {
-                TactileIconButton(onClick = onPlay) {
-                    Icon(
-                        painterResource(R.drawable.ic_grabadora_play), stringResource(R.string.grabadora_play),
-                        Modifier.size(26.dp), tint = cs.onSurface
-                    )
-                }
-            }
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.history_rename)) }, onClick = { menu = false; onRename() }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_delete), color = cs.error) },
-                onClick = { menu = false; onDelete() }
-            )
         }
     }
-    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+}
+
+// Where in the recording somebody speaks, as far as its transcript knows.
+@Composable
+private fun SpeechStrip(segments: List<TranscriptSegment>, length: Long) {
+    val cs = MaterialTheme.colorScheme
+    val speech = remember(segments) { speechSpans(segments) }
+    Canvas(Modifier.fillMaxWidth().padding(top = 14.dp).height(4.dp)) {
+        val round = CornerRadius(size.height / 2)
+        drawRoundRect(cs.outlineVariant, cornerRadius = round)
+        if (length > 0) speech.forEach {
+            val from = (size.width * it.startMs / length).coerceIn(0f, size.width)
+            val to = (size.width * it.endMs / length).coerceIn(from, size.width)
+            drawRoundRect(cs.primary, Offset(from, 0f), Size((to - from).coerceAtLeast(size.height), size.height), round)
+        }
+    }
 }
 
 @Composable
@@ -327,18 +396,14 @@ private fun Progress(percent: Int) {
 private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
 @Composable
-private fun dayLabel(day: LocalDate): String {
-    val today = LocalDate.now()
-    return when (day) {
-        today -> stringResource(R.string.grabadora_today)
-        today.minusDays(1) -> stringResource(R.string.grabadora_yesterday)
-        else -> DateFormat.getDateInstance(DateFormat.LONG)
-            .format(Date.from(day.atStartOfDay(ZoneId.systemDefault()).toInstant()))
-    }
+private fun monthLabel(month: YearMonth): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val pattern = if (month.year == YearMonth.now().year) "LLLL" else "LLLL yyyy"
+    return DateTimeFormatter.ofPattern(pattern, locale).format(month).replaceFirstChar { it.titlecase(locale) }
 }
 
 // Kept files never change, so each one is opened only once to learn how long it is.
-private object AudioLengths {
+internal object AudioLengths {
     private val lengths = ConcurrentHashMap<String, Long>()
 
     fun known(audio: String?): Long? = audio?.let(lengths::get)

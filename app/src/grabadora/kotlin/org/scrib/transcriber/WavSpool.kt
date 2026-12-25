@@ -96,6 +96,7 @@ class WavSpool(private val part: File) : MicrophoneSink {
     companion object {
         const val HEADER_BYTES = 44L
         const val PART_SUFFIX = ".part"
+        const val LEVEL_MS = 100L
         private const val SAMPLE_RATE = 16_000
         private const val BYTES_PER_SECOND = SAMPLE_RATE * 2L
 
@@ -117,24 +118,28 @@ class WavSpool(private val part: File) : MicrophoneSink {
             return target
         }
 
-        // One level per bar, 0..1, for drawing a recording. Long ones are sampled rather than read
-        // whole: a bar looks at a second of its stretch at most. An imported WAV can hold other
-        // formats, which would draw as noise, so those are refused.
-        fun levels(file: File, bars: Int): FloatArray {
-            val levels = FloatArray(bars)
-            RandomAccessFile(file, "r").use { input ->
-                val start = ByteArray(HEADER_BYTES.toInt())
-                input.readFully(start)
-                val fields = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN)
-                if (fields.getShort(20).toInt() != 1 || fields.getShort(34).toInt() != 16 ||
-                    String(start, 36, 4, Charsets.US_ASCII) != "data"
-                ) throw IOException("Not a plain 16-bit WAV")
-                val samples = (input.length() - HEADER_BYTES).coerceAtLeast(0L) / 2L
-                val perBar = samples / bars
-                if (perBar == 0L) return levels
-                val bytes = ByteArray(minOf(perBar, SAMPLE_RATE.toLong()).toInt() * 2)
-                for (bar in 0 until bars) {
-                    input.seek(HEADER_BYTES + bar * perBar * 2L)
+        // Where a moment of the recording is in its file, always at the start of a sample.
+        fun offsetOf(ms: Long): Long = HEADER_BYTES + ms * BYTES_PER_SECOND / 1000L / 2L * 2L
+
+        // Whether a file is laid out like our own recordings. An imported WAV can be anything else.
+        fun isPlain(file: File): Boolean {
+            if (file.extension != "wav" || file.length() < HEADER_BYTES) return false
+            val start = ByteArray(HEADER_BYTES.toInt())
+            RandomAccessFile(file, "r").use { it.readFully(start) }
+            val fields = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN)
+            return fields.getShort(20).toInt() == 1 && fields.getShort(22).toInt() == 1 &&
+                fields.getInt(24) == SAMPLE_RATE && fields.getShort(34).toInt() == 16 &&
+                String(start, 36, 4, Charsets.US_ASCII) == "data"
+        }
+
+        // One level, 0..1, for every LEVEL_MS of a plain recording.
+        fun levels(file: File): FloatArray {
+            val bytes = ByteArray((BYTES_PER_SECOND * LEVEL_MS / 1000L).toInt())
+            val levels = FloatArray(((file.length() - HEADER_BYTES).coerceAtLeast(0L) / bytes.size).toInt())
+            file.inputStream().buffered(1 shl 16).use { raw ->
+                val input = java.io.DataInputStream(raw)
+                input.readFully(ByteArray(HEADER_BYTES.toInt()))
+                for (bar in levels.indices) {
                     input.readFully(bytes)
                     var peak = 0
                     for (i in 0 until bytes.size - 1 step 2) {

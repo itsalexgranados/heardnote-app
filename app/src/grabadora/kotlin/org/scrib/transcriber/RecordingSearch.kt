@@ -34,6 +34,19 @@ internal class RecordingSearch(private val entries: List<TranscriptHistory.Entry
 private fun searchWords(query: String): List<String> =
     foldForSearch(query).split(' ', '\n', '\t').filter { it.isNotEmpty() }
 
+internal data class TextMatch(val line: Int, val start: Int, val end: Int)
+
+// Every place where the query appears as it was typed, for stepping through them.
+internal fun findInLines(lines: List<String>, query: String): List<TextMatch> {
+    val wanted = foldForSearch(query.trim())
+    if (wanted.isEmpty()) return emptyList()
+    return lines.flatMapIndexed { line, text ->
+        val folded = foldForSearch(text)
+        generateSequence(folded.indexOf(wanted)) { folded.indexOf(wanted, it + wanted.length) }
+            .takeWhile { it >= 0 }.map { TextMatch(line, it, it + wanted.length) }.toList()
+    }
+}
+
 // The stretch of the text around the first word found, or null when only the name matches.
 internal fun searchExcerpt(text: String, query: String): String? {
     val folded = foldForSearch(text)
@@ -43,6 +56,21 @@ internal fun searchExcerpt(text: String, query: String): String? {
     val end = (start + EXCERPT_LENGTH).coerceAtMost(text.length)
     return (if (start > 0) "…" else "") + text.substring(start, end).replace('\n', ' ').trim() +
         (if (end < text.length) "…" else "")
+}
+
+// The stretches with speech, joining the sentences that follow each other closely.
+internal fun speechSpans(segments: List<TranscriptSegment>): List<AudioRange> {
+    val spans = ArrayList<AudioRange>()
+    for (segment in segments) {
+        if (segment.startMs < 0 || segment.endMs <= segment.startMs) continue
+        val last = spans.lastOrNull()
+        if (last != null && segment.startMs - last.endMs < SPEECH_GAP_MS) {
+            spans[spans.lastIndex] = AudioRange(last.startMs, maxOf(last.endMs, segment.endMs))
+        } else {
+            spans += AudioRange(segment.startMs, segment.endMs)
+        }
+    }
+    return spans
 }
 
 internal fun lengthText(ms: Long): String {
@@ -56,5 +84,6 @@ internal fun lengthText(ms: Long): String {
     }
 }
 
+private const val SPEECH_GAP_MS = 1_000L
 private const val EXCERPT_LEAD = 30
 private const val EXCERPT_LENGTH = 110

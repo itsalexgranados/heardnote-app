@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -57,12 +57,13 @@ internal fun LiveRecordingScreen(
     val cs = MaterialTheme.colorScheme
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var textView by rememberSaveable { mutableStateOf(recording.transcribing) }
     val name = recording.title ?: stringResource(R.string.grabadora_new_recording)
     // Back must not drop or end a take by accident: the buttons are the way out.
     BackHandler {}
     Surface(Modifier.fillMaxSize(), color = cs.surface) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     name, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = cs.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
@@ -85,12 +86,11 @@ internal fun LiveRecordingScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             Spacer(Modifier.height(16.dp))
-            LiveWave(recording.levels, recording.paused)
-            Spacer(Modifier.height(16.dp))
-            Surface(
-                color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().weight(1f)
-            ) {
+            ContentPanel(Modifier.weight(1f)) {
+                if (!textView) {
+                    LiveWave(recording.levels, recording.paused, Modifier.align(Alignment.Center))
+                    return@ContentPanel
+                }
                 val scroll = rememberScrollState()
                 LaunchedEffect(recording.text, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
                 Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(18.dp)) {
@@ -108,8 +108,11 @@ internal fun LiveRecordingScreen(
                     }
                 }
             }
+            ViewToggle(
+                textView, { textView = it }, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp)
+            )
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -179,10 +182,10 @@ internal fun LiveRecordingScreen(
 
 // One bar per sampled level, newest on the right; the square root lets ordinary speech move them.
 @Composable
-private fun LiveWave(levels: List<Float>, paused: Boolean) {
+private fun LiveWave(levels: List<Float>, paused: Boolean, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val color = if (paused) cs.outlineVariant else cs.primary
-    Canvas(Modifier.fillMaxWidth().height(96.dp)) {
+    Canvas(modifier.fillMaxWidth().padding(horizontal = 16.dp).height(220.dp)) {
         val step = size.width / LIVE_LEVELS
         for (i in 0 until LIVE_LEVELS) {
             val level = levels.getOrElse(levels.size - LIVE_LEVELS + i) { 0f }

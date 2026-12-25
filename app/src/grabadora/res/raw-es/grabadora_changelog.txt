@@ -3,5 +3,10 @@ Conserva el audio de cada grabación y de los audios que importas.
 Reproduce las grabaciones a la vez que su texto: toca una frase para escucharla.
 No pierde el audio si la transcripción va lenta, falla o se cancela.
 Sugiere Parakeet en teléfonos con memoria suficiente.
-Muestra todas tus grabaciones por día y permite buscar por nombre o por texto.
+Muestra todas tus grabaciones por meses y permite buscar por nombre o por texto.
+Cambia entre las ondas y la transcripción con un toque.
+Edita las grabaciones: recórtalas o quita cualquier parte, y el texto se ajusta.
+Reúne tus favoritos en una carpeta al principio de la lista.
+Comparte el audio o el texto y cambia la velocidad de reproducción.
+Tiene muchos menos ajustes, con la lista completa de modelos a un toque.
 Permite pausar una grabación y continuarla.

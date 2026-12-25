@@ -17,7 +17,8 @@ object TranscriptHistory {
         val segments: List<TranscriptSegment>,
         val title: String? = null,
         // The file in RecordingLibrary this text came from, when it was kept.
-        val audio: String? = null
+        val audio: String? = null,
+        val favorite: Boolean = false
     )
 
     // A recording is kept before it is transcribed; its text joins the same entry later.
@@ -95,6 +96,11 @@ object TranscriptHistory {
         write(context, entry.copy(title = title.trim().takeIf { it.isNotBlank() }))
     }
 
+    fun setFavorite(context: Context, id: String, favorite: Boolean) {
+        val entry = find(context, id) ?: return
+        write(context, entry.copy(favorite = favorite))
+    }
+
     fun clearAll(context: Context) {
         try {
             load(context).forEach { RecordingLibrary.delete(context, it.audio) }
@@ -104,17 +110,24 @@ object TranscriptHistory {
         }
     }
 
-    private fun write(context: Context, entry: Entry): Boolean {
+    internal fun write(context: Context, entry: Entry): Boolean {
         return try {
             val segments = JSONArray()
             entry.segments.forEach {
-                segments.put(
-                    JSONObject()
-                        .put(START, it.startMs)
-                        .put(END, it.endMs)
-                        .put(TEXT, it.text)
-                        .put(PARAGRAPH, it.startsParagraph)
-                )
+                val segment = JSONObject()
+                    .put(START, it.startMs)
+                    .put(END, it.endMs)
+                    .put(TEXT, it.text)
+                    .put(PARAGRAPH, it.startsParagraph)
+                // Cutting a recording needs to know which words go with the audio.
+                if (it.words.isNotEmpty()) {
+                    val words = JSONArray()
+                    it.words.forEach { word ->
+                        words.put(JSONArray().put(word.startMs).put(word.endMs).put(word.text))
+                    }
+                    segment.put(WORDS, words)
+                }
+                segments.put(segment)
             }
             val json = JSONObject()
                 .put(ID, entry.id)
@@ -125,6 +138,7 @@ object TranscriptHistory {
                 .put(TEXT, entry.text)
                 .put(SEGMENTS, segments)
                 .put(AUDIO, entry.audio.orEmpty())
+                .put(FAVORITE, entry.favorite)
             dir(context).mkdirs()
             file(context, entry.id).writeText(json.toString())
             true
@@ -145,12 +159,17 @@ object TranscriptHistory {
         val segments = ArrayList<TranscriptSegment>(array.length())
         for (i in 0 until array.length()) {
             val segment = array.getJSONObject(i)
+            val timed = segment.optJSONArray(WORDS)
+            val words = (0 until (timed?.length() ?: 0)).mapNotNull { index ->
+                timed?.optJSONArray(index)?.let { TranscriptWord(it.optLong(0), it.optLong(1), it.optString(2)) }
+            }
             segments.add(
                 TranscriptSegment(
                     segment.optLong(START, -1L),
                     segment.optLong(END, -1L),
                     segment.optString(TEXT),
-                    segment.optBoolean(PARAGRAPH)
+                    segment.optBoolean(PARAGRAPH),
+                    words
                 )
             )
         }
@@ -162,7 +181,8 @@ object TranscriptHistory {
             text = text,
             segments = segments,
             title = json.optString(TITLE).takeIf { it.isNotBlank() },
-            audio = audio
+            audio = audio,
+            favorite = json.optBoolean(FAVORITE)
         )
     }
 
@@ -183,4 +203,6 @@ object TranscriptHistory {
     private const val END = "end"
     private const val PARAGRAPH = "paragraph"
     private const val AUDIO = "audio"
+    private const val WORDS = "words"
+    private const val FAVORITE = "favorite"
 }

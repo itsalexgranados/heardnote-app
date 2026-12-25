@@ -17,9 +17,13 @@ transcription. Its own documentation is in [SCRIB.md](SCRIB.md).
   failed or cancelled transcription never costs any audio. A recording cut short
   by a crash is recovered the next time the app opens.
 - Each recording has a player: tap a sentence to hear it, follow the text as it
-  plays, and save the audio elsewhere.
-- The app opens on your recordings, grouped by day, with a search over names and
-  texts. Scrib's remaining tabs moved into the settings.
+  plays, or switch to the sound waves.
+- Recordings can be cropped, or have any part removed, and the text is cut to
+  match. Edits to an imported file are always saved as a new recording.
+- The app opens on your recordings, grouped by month, with a search over names and
+  texts. Favorites have their own folder at the top.
+- The settings keep only what a recorder needs. Scrib's benchmarks, live stats,
+  floating dock and media pausing are no longer shown.
 - A recording can be paused and resumed, and the microphone is released meanwhile.
 - Phones with enough memory are offered Parakeet as their first model.
 - Android's automatic cloud backup is off, so recordings stay on the phone.

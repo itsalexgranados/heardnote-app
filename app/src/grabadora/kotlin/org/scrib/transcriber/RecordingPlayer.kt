@@ -32,6 +32,11 @@ internal class RecordingPlayer(context: Context, file: File) : AutoCloseable {
         private set
     var failed by mutableStateOf(false)
         private set
+    var speed by mutableStateOf(1f)
+        private set
+
+    // Playback stops here instead of at the end, until the next time it starts.
+    private var stopAt: Int? = null
 
     init {
         val media = MediaPlayer()
@@ -57,11 +62,21 @@ internal class RecordingPlayer(context: Context, file: File) : AutoCloseable {
         if (playing) pause() else playFrom(if (position >= duration) 0 else position)
     }
 
-    fun playFrom(positionMs: Int) {
+    fun playFrom(positionMs: Int, until: Int? = null) {
         val media = player ?: return
         seek(positionMs)
         if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) return
-        runCatching { media.start() }.onSuccess { playing = true }.onFailure { fail() }
+        stopAt = until
+        runCatching {
+            media.start()
+            media.playbackParams = media.playbackParams.setSpeed(speed)
+        }.onSuccess { playing = true }.onFailure { fail() }
+    }
+
+    fun changeSpeed(value: Float) {
+        speed = value
+        // Setting it on a paused player would start it.
+        if (playing) runCatching { player?.let { it.playbackParams = it.playbackParams.setSpeed(value) } }
     }
 
     fun seek(positionMs: Int) {
@@ -78,7 +93,14 @@ internal class RecordingPlayer(context: Context, file: File) : AutoCloseable {
     }
 
     fun tick() {
-        if (playing) runCatching { player?.currentPosition }.getOrNull()?.let { position = it }
+        if (!playing) return
+        runCatching { player?.currentPosition }.getOrNull()?.let { position = it }
+        stopAt?.let {
+            if (position >= it) {
+                pause()
+                seek(it)
+            }
+        }
     }
 
     private fun fail() {

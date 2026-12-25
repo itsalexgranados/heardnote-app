@@ -73,11 +73,14 @@ class WavSpoolTest {
     @Test
     fun levelsFollowTheSound() {
         val spool = WavSpool(part())
-        spool.write(ByteArray(8_000), 8_000)
-        val loud = ByteBuffer.allocate(8_000).order(ByteOrder.LITTLE_ENDIAN)
-        repeat(4_000) { loud.putShort(16_384) }
-        spool.write(loud.array(), 8_000)
-        val levels = WavSpool.levels(spool.finish(), 2)
+        spool.write(ByteArray(3_200), 3_200)
+        val loud = ByteBuffer.allocate(3_200).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(1_600) { loud.putShort(16_384) }
+        spool.write(loud.array(), 3_200)
+        val file = spool.finish()
+        assertTrue(WavSpool.isPlain(file))
+        val levels = WavSpool.levels(file)
+        assertEquals(2, levels.size)
         assertEquals(0f, levels[0], 0f)
         assertEquals(0.5f, levels[1], 0.01f)
     }

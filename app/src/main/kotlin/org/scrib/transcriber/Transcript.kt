@@ -302,7 +302,7 @@ fun markParagraphs(segments: List<TranscriptSegment>, speech: List<SpeechSpan> =
 // Whisper leaves a space in front of every segment, so the text joins straight up; one that opens a
 // paragraph starts a new block instead. Plain text carries no timestamps, so the pauses are the
 // only structure it has — without them several people talking arrive as one unbroken block.
-private fun List<TranscriptSegment>.paragraphs(): String = buildString {
+internal fun List<TranscriptSegment>.paragraphs(): String = buildString {
     this@paragraphs.forEachIndexed { i, segment ->
         if (i > 0 && segment.startsParagraph) {
             append("\n\n")

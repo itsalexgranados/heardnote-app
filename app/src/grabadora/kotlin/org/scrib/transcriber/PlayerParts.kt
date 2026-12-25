@@ -1,0 +1,260 @@
+package org.scrib.transcriber
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.io.File
+import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+// What the player, the editor and the recorder share, after Google Recorder: one large panel that
+// shows either the sound or the text, and a switch between the two under it.
+
+@Composable
+internal fun ContentPanel(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(28.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp)
+    ) {
+        Box(Modifier.fillMaxSize(), content = content)
+    }
+}
+
+@Composable
+internal fun ViewToggle(text: Boolean, onText: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Row(modifier.clip(CircleShape).background(cs.surfaceContainerHighest).selectableGroup()) {
+        listOf(false, true).forEach { option ->
+            val chosen = option == text
+            val label = stringResource(if (option) R.string.grabadora_tab_transcript else R.string.grabadora_tab_audio)
+            Box(
+                Modifier.size(52.dp).clip(CircleShape)
+                    .background(if (chosen) cs.secondaryContainer else Color.Transparent)
+                    .selectable(chosen, role = Role.Tab) { onText(option) }
+                    .testTag(if (option) "grabadora/view/text" else "grabadora/view/audio"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(if (option) R.drawable.ic_grabadora_text else R.drawable.ic_tab_graphic_eq),
+                    label, Modifier.size(24.dp), tint = if (chosen) cs.onSecondaryContainer else cs.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+internal class PlainWave(val file: File, val levels: FloatArray)
+
+// Imported audio has to be decoded before it can be drawn, so nothing starts until it is wanted.
+@Composable
+internal fun rememberWave(audio: File, wanted: Boolean): Result<PlainWave>? {
+    val context = LocalContext.current
+    val cancellation = remember(audio) { CancellationToken() }
+    var asked by remember(audio) { mutableStateOf(false) }
+    var wave by remember(audio) { mutableStateOf<Result<PlainWave>?>(null) }
+    DisposableEffect(cancellation) { onDispose { cancellation.cancel() } }
+    LaunchedEffect(audio, wanted) { if (wanted) asked = true }
+    LaunchedEffect(audio, asked) {
+        if (asked && wave == null) wave = withContext(Dispatchers.IO) {
+            runCatching {
+                val plain = AudioEdit.plain(context, audio, cancellation)
+                PlainWave(plain, WavSpool.levels(plain))
+            }
+        }
+    }
+    return wave
+}
+
+// The sound runs under a line fixed in the middle, which is the moment being played. Dragging it
+// moves through the recording.
+@Composable
+internal fun RunningWave(
+    levels: FloatArray,
+    position: Int,
+    duration: Int,
+    onScrub: (Int) -> Unit,
+    onScrubbed: () -> Unit,
+    selection: LongRange? = null
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val now by rememberUpdatedState(position)
+    var dragged by remember { mutableFloatStateOf(0f) }
+    val msPerPx = with(density) { WavSpool.LEVEL_MS / BAR_PITCH.toPx() }
+    val drag = rememberDraggableState { delta ->
+        dragged = (dragged - delta * msPerPx).coerceIn(0f, duration.toFloat())
+        onScrub(dragged.toInt())
+    }
+    Canvas(
+        Modifier.fillMaxSize().testTag("grabadora/wave").draggable(
+            drag, Orientation.Horizontal,
+            onDragStarted = { dragged = now.toFloat() }, onDragStopped = { onScrubbed() }
+        )
+    ) {
+        val pitch = BAR_PITCH.toPx()
+        val tallest = minOf(size.height * 0.4f, 110.dp.toPx())
+        fun xOf(ms: Float) = center.x + (ms - position) / WavSpool.LEVEL_MS * pitch
+        if (selection != null) {
+            val from = xOf(selection.first.toFloat()).coerceIn(0f, size.width)
+            val to = xOf(selection.last.toFloat()).coerceIn(0f, size.width)
+            if (to > from) drawRect(cs.primary.copy(alpha = 0.16f), Offset(from, 0f), Size(to - from, size.height))
+        }
+        val reach = (center.x / pitch).toInt() + 1
+        val middle = (position / WavSpool.LEVEL_MS).toInt()
+        for (i in maxOf(0, middle - reach)..minOf(levels.size - 1, middle + reach)) {
+            // The square root lets ordinary speech fill the panel, not only the loudest moments.
+            val height = sqrt(levels[i]) * tallest
+            val quiet = height < 4.dp.toPx()
+            val half = if (quiet) 2.dp.toPx() else height
+            val x = xOf((i + 0.5f) * WavSpool.LEVEL_MS)
+            val inside = selection == null || (i * WavSpool.LEVEL_MS) in selection
+            drawLine(
+                if (quiet || !inside) cs.outline else cs.primary,
+                Offset(x, center.y - half), Offset(x, center.y + half), pitch * 0.5f, StrokeCap.Round
+            )
+        }
+        drawLine(
+            cs.onSurface, Offset(center.x, center.y - tallest * 1.1f), Offset(center.x, center.y + tallest * 1.1f),
+            pitch * 0.5f, StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+internal fun WaveOrWait(wave: Result<PlainWave>?, content: @Composable (PlainWave) -> Unit) {
+    val ready = wave?.getOrNull()
+    if (ready != null) {
+        content(ready)
+        return
+    }
+    Column(
+        Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+    ) {
+        if (wave == null) CircularProgressIndicator()
+        Text(
+            stringResource(if (wave == null) R.string.grabadora_preparing else R.string.grabadora_no_wave),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+internal fun PlayerControls(player: RecordingPlayer, position: Int, onScrub: (Int) -> Unit, onScrubbed: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val seekLabel = stringResource(R.string.grabadora_seek)
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
+        Slider(
+            value = position.toFloat(),
+            valueRange = 0f..player.duration.coerceAtLeast(1).toFloat(),
+            onValueChange = { onScrub(it.toInt()) },
+            onValueChangeFinished = onScrubbed,
+            modifier = Modifier.semantics { contentDescription = seekLabel }
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(playbackClock(position.toLong()), fontSize = 14.sp, color = cs.onSurface)
+            Text("-" + playbackClock(player.duration.toLong() - position), fontSize = 14.sp, color = cs.onSurface)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().height(88.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            JumpButton(5, forward = false, Modifier.weight(1f)) { player.seek(player.position - 5_000) }
+            Surface(
+                onClick = withTapFeedback(player::toggle), color = cs.primary, contentColor = cs.onPrimary,
+                shape = CircleShape, modifier = Modifier.weight(2.4f).fillMaxHeight().testTag("grabadora/play")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(
+                        painterResource(if (player.playing) R.drawable.ic_grabadora_pause else R.drawable.ic_grabadora_play),
+                        null, Modifier.size(26.dp)
+                    )
+                    Text(
+                        stringResource(if (player.playing) R.string.grabadora_pause else R.string.grabadora_play),
+                        fontSize = 19.sp, maxLines = 1
+                    )
+                }
+            }
+            JumpButton(10, forward = true, Modifier.weight(1f)) { player.seek(player.position + 10_000) }
+        }
+    }
+}
+
+@Composable
+private fun JumpButton(seconds: Int, forward: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val label = stringResource(if (forward) R.string.grabadora_forward else R.string.grabadora_back, seconds)
+    Surface(
+        onClick = withTapFeedback(onClick), color = cs.surfaceContainerHigh, shape = CircleShape,
+        modifier = modifier.fillMaxHeight().semantics { contentDescription = label }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(R.drawable.ic_grabadora_replay), null,
+                Modifier.size(32.dp).graphicsLayer { scaleX = if (forward) -1f else 1f }, tint = cs.onSurface
+            )
+            Text(
+                seconds.toString(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = cs.onSurface,
+                modifier = Modifier.padding(top = 3.dp).clearAndSetSemantics {}
+            )
+        }
+    }
+}
+
+private val BAR_PITCH = 10.dp

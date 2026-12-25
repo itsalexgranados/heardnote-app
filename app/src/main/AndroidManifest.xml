@@ -112,5 +112,16 @@
                 android:name="android.view.im"
                 android:resource="@xml/method"/>
         </service>
+
+        <!-- Lends a recording to the app it is shared with. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/grabadora_files"/>
+        </provider>
     </application>
 </manifest>
