@@ -2,13 +2,18 @@ package org.scrib.transcriber
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 
-// The audio behind the history: every recording and a copy of every imported audio file. The
-// history entry owns its file, and TranscriptHistory deletes both together.
+// The audio behind the history: every recording and a copy of every imported audio file. It is
+// written inside the app and moved to the folder of recordings once it is complete, so an entry
+// refers to it by its name or, in the folder, by its whole path. TranscriptHistory deletes both
+// together.
 object RecordingLibrary {
 
     private const val LOG_TAG = "RecordingLibrary"
@@ -17,14 +22,73 @@ object RecordingLibrary {
     // Shorter than this there is nothing worth recovering.
     private const val MIN_RECOVERED_MS = 500L
 
+    private val worker = Executors.newSingleThreadExecutor()
+
     fun newPart(context: Context): File =
         File(dir(context), UUID.randomUUID().toString() + ".wav" + WavSpool.PART_SUFFIX)
 
     fun file(context: Context, name: String?): File? =
-        name?.let { File(dir(context), it) }?.takeIf { it.isFile }
+        name?.let { if (it.startsWith("/")) File(it) else File(dir(context), it) }?.takeIf { it.isFile }
 
-    fun delete(context: Context, name: String?) {
-        file(context, name)?.delete()
+    // Whether there is nothing left of it.
+    fun delete(context: Context, name: String?): Boolean {
+        val file = file(context, name) ?: return true
+        return if (inFolder(name)) RecordingFolder.delete(context, file) else file.delete()
+    }
+
+    private fun inFolder(name: String?) = name != null && name.startsWith("/")
+
+    // Hands a finished file over to the folder of recordings.
+    fun keep(context: Context, file: File, title: String?, atMs: Long = System.currentTimeMillis()): String =
+        RecordingFolder.keep(context, file, title, atMs)
+
+    fun deleteEntries(context: Context, ids: List<String>) {
+        val app = context.applicationContext
+        worker.execute {
+            val left = ids.count { !TranscriptHistory.delete(app, it) }
+            TranscriptionRun.historyChanged()
+            if (left > 0) app.mainExecutor.execute {
+                Toast.makeText(app, R.string.heardnote_delete_failed, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun setFavorite(context: Context, ids: List<String>, favorite: Boolean) {
+        val app = context.applicationContext
+        worker.execute {
+            ids.forEach { TranscriptHistory.setFavorite(app, it, favorite) }
+            TranscriptionRun.historyChanged()
+        }
+    }
+
+    // Keeps what is known about a recording next to it.
+    fun describe(context: Context, audio: String?, json: String) {
+        if (audio == null || !inFolder(audio)) return
+        val app = context.applicationContext
+        worker.execute { if (File(audio).isFile) RecordingFolder.saveNote(app, audio, json) }
+    }
+
+    // Moves out what is still inside the app and looks for audio that has appeared in the folder.
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                for (entry in TranscriptHistory.insideTheApp(app)) {
+                    if (RecordingForegroundService.state.value != null || TranscriptionRun.state.value?.running == true) break
+                    val inside = entry.audio ?: continue
+                    val source = file(app, inside) ?: continue
+                    val moved = RecordingFolder.copy(
+                        app, source, entry.title ?: entry.fileName.removeSuffix("." + source.extension), entry.savedAtMs
+                    ) ?: break
+                    if (TranscriptHistory.relink(app, entry.id, inside, moved.path)) source.delete()
+                    else RecordingFolder.delete(app, moved)
+                }
+                RecordingFolder.scan(app)
+            } catch (e: Exception) {
+                Log.w(LOG_TAG, "Couldn't look at the folder", e)
+            }
+            TranscriptionRun.historyChanged()
+        }
     }
 
     // The permission to read a shared file ends with the visit, so playing it later needs a copy.
@@ -34,18 +98,30 @@ object RecordingLibrary {
         return try {
             val type = context.contentResolver.getType(uri) ?: return null
             if (!type.startsWith("audio/") && type != "application/ogg") return null
+            // Something already in the folder is played from there, with no second copy.
+            val (name, size) = describe(context, uri)
+            RecordingFolder.others(emptySet()).firstOrNull {
+                it.fileName == name && size != null && File(it.audio.orEmpty()).length() == size
+            }?.let { return it.audio }
             val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "audio"
             val input = context.contentResolver.openInputStream(uri) ?: return null
             val copy = File(dir(context), "${UUID.randomUUID()}.$extension")
             target = copy
             input.use { source -> copy.outputStream().use { source.copyTo(it) } }
-            copy.name
+            keep(context, copy, name?.substringBeforeLast('.'))
         } catch (e: Exception) {
             Log.w(LOG_TAG, "Couldn't keep the imported audio", e)
             target?.delete()
             null
         }
     }
+
+    private fun describe(context: Context, uri: Uri): Pair<String?, Long?> = runCatching {
+        val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        context.contentResolver.query(uri, columns, null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) to (if (it.isNull(1)) null else it.getLong(1)) else null
+        }
+    }.getOrNull() ?: (null to null)
 
     // Only call this while nothing is being recorded.
     fun recover(context: Context) {

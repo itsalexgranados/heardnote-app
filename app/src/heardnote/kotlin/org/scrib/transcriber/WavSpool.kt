@@ -129,7 +129,8 @@ class WavSpool(private val part: File) : MicrophoneSink {
             val fields = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN)
             return fields.getShort(20).toInt() == 1 && fields.getShort(22).toInt() == 1 &&
                 fields.getInt(24) == SAMPLE_RATE && fields.getShort(34).toInt() == 16 &&
-                String(start, 36, 4, Charsets.US_ASCII) == "data"
+                String(start, 36, 4, Charsets.US_ASCII) == "data" &&
+                (fields.getInt(40).toLong() and 0xFFFFFFFFL) == file.length() - HEADER_BYTES
         }
 
         // One level, 0..1, for every LEVEL_MS of a plain recording.

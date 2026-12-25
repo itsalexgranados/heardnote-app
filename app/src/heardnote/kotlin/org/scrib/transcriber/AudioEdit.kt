@@ -86,7 +86,8 @@ internal object AudioEdit {
     fun plain(context: Context, audio: File, cancellation: CancellationToken): File {
         if (WavSpool.isPlain(audio)) return audio
         val folder = File(context.cacheDir, PLAIN_DIR).apply { mkdirs() }
-        val target = File(folder, audio.name + ".wav")
+        val version = "${audio.path}|${audio.length()}|${audio.lastModified()}"
+        val target = File(folder, UUID.nameUUIDFromBytes(version.toByteArray()).toString() + ".wav")
         if (target.isFile) return target
         folder.listFiles()?.forEach { it.delete() }
         // A name of its own, so that a cancelled attempt can't write over the one that follows it.
@@ -156,24 +157,26 @@ internal object AudioEdit {
 
     // Saves the edit as another recording; the one it comes from is never touched.
     fun save(context: Context, entry: TranscriptHistory.Entry, source: File, kept: List<AudioRange>): Saved? {
-        val audio = render(source, RecordingLibrary.newPart(context), kept)
+        val now = System.currentTimeMillis()
+        val title = context.getString(
+            R.string.heardnote_edited_title,
+            entry.title ?: entry.fileName.removeSuffix("." + entry.audio.orEmpty().substringAfterLast('.'))
+        )
+        val audio = RecordingLibrary.keep(context, render(source, RecordingLibrary.newPart(context), kept), title, now)
         val text = editText(entry.segments, kept)
         // A text with no timings can't follow the cut; it is kept as it was.
         val timed = entry.segments.isNotEmpty()
         val saved = entry.copy(
             id = UUID.randomUUID().toString(),
-            savedAtMs = System.currentTimeMillis(),
-            title = context.getString(
-                R.string.heardnote_edited_title,
-                entry.title ?: entry.fileName.removeSuffix("." + entry.audio.orEmpty().substringAfterLast('.'))
-            ),
+            savedAtMs = now,
+            title = title,
             favorite = false,
-            audio = audio.name,
+            audio = audio,
             segments = text.segments,
             text = if (timed) text.segments.paragraphs() else entry.text
         )
         if (!TranscriptHistory.write(context, saved)) {
-            audio.delete()
+            RecordingLibrary.delete(context, audio)
             return null
         }
         TranscriptionRun.historyChanged()

@@ -5,6 +5,9 @@
     <!-- To warn before a model is downloaded over mobile data. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Only asked for when a folder is chosen, to list the audio that is already there. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
 
     <!-- Recordings, transcriptions and downloads outlive the screen that started them. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -22,6 +25,7 @@
 
     <application
         android:allowBackup="false"
+        android:requestLegacyExternalStorage="true"
         android:icon="${launcherIcon}"
         android:roundIcon="${launcherRoundIcon}"
         android:label="@string/app_name"

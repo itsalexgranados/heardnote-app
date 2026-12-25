@@ -14,7 +14,6 @@
     <string name="heardnote_forward">Avanzar %1$d segundos</string>
     <string name="heardnote_delete_title">¿Borrar esta grabación?</string>
     <string name="heardnote_delete_message">Su audio y su transcripción se eliminarán definitivamente de este dispositivo.</string>
-    <string name="heardnote_clear_message">Todos los audios y transcripciones se eliminarán definitivamente de este dispositivo.</string>
     <string name="heardnote_about">Basada en Scrib, de 23rd, y distribuida con la misma licencia (GPL-3.0 o posterior).</string>
     <string name="heardnote_play">Reproducir</string>
     <string name="heardnote_pause">Pausar</string>
@@ -38,13 +37,6 @@
     <string name="heardnote_busy">Ya hay una transcripción en marcha</string>
     <string name="heardnote_back_label">Volver</string>
     <string name="heardnote_settings_models">Modelos de voz</string>
-    <string name="heardnote_settings_keyboard">Teclado por voz</string>
-    <string name="heardnote_settings_keyboard_sub">Dictar en cualquier app</string>
-    <string name="heardnote_settings_keys">Teclas y distribuciones</string>
-    <string name="heardnote_settings_keys_sub">Elegir qué muestra el teclado</string>
-    <string name="heardnote_settings_advanced">Más opciones</string>
-    <string name="heardnote_settings_advanced_sub">Grabación, teclado por voz y borrar todo</string>
-    <string name="heardnote_clear_all">Borrar todas las grabaciones</string>
     <string name="heardnote_edited_title">%1$s (editada)</string>
     <string name="heardnote_preparing">Preparando el audio…</string>
     <string name="heardnote_no_wave">No se pueden dibujar las ondas de este audio.</string>
@@ -115,4 +107,31 @@
     <string name="heardnote_why_tiny">El más pequeño. Comete más errores.</string>
     <string name="heardnote_mic_title">Permite que Heardnote grabe</string>
     <string name="heardnote_mic_message">Android te pedirá el micrófono, que solo se usa mientras grabas o dictas.</string>
+    <string name="heardnote_folder_title">Elegir carpeta de grabaciones</string>
+    <string name="heardnote_folder_private">Dentro de la app</string>
+    <string name="heardnote_folder_existing">¿Ya tienes grabaciones? Elige su carpeta</string>
+    <string name="heardnote_folder_permission_title">Mostrar los audios de esta carpeta</string>
+    <string name="heardnote_folder_permission_message">Android te pedirá acceso a tu música y tus audios. Heardnote lo usa para mostrar y reproducir las grabaciones que ya hay en la carpeta.</string>
+    <string name="heardnote_folder_denied">Sin ese acceso no se pueden guardar grabaciones en esa carpeta. Se sigue usando la anterior.</string>
+    <string name="heardnote_folder_unsupported">Elige una carpeta del almacenamiento de este teléfono</string>
+    <string name="heardnote_settings_transcription">Opciones de transcripción</string>
+    <string name="heardnote_settings_transcription_sub">Modelo de voz, sustitución de palabras y silencios</string>
+    <string name="heardnote_silence_title">No transcribir las partes en silencio</string>
+    <string name="heardnote_silence_sub">Las grabaciones con pausas largas se transcriben antes. El audio se conserva entero, pero alguna voz muy baja puede quedarse fuera del texto. Descarga 1 MB la primera vez.</string>
+    <string name="heardnote_silence_unsupported">No disponible con el modelo de voz actual</string>
+    <string name="heardnote_select">Seleccionar</string>
+    <string name="heardnote_select_all">Seleccionar todo</string>
+    <string name="heardnote_delete_failed">No se ha podido borrar algún audio. Elige su carpeta en Ajustes para que Heardnote pueda modificarla.</string>
+    <plurals name="heardnote_selected">
+        <item quantity="one">%d seleccionada</item>
+        <item quantity="other">%d seleccionadas</item>
+    </plurals>
+    <plurals name="heardnote_delete_selected">
+        <item quantity="one">¿Borrar %d grabación?</item>
+        <item quantity="other">¿Borrar %d grabaciones?</item>
+    </plurals>
+    <plurals name="heardnote_delete_selected_message">
+        <item quantity="one">Su audio y su transcripción se eliminarán definitivamente de este dispositivo.</item>
+        <item quantity="other">Sus audios y transcripciones se eliminarán definitivamente de este dispositivo.</item>
+    </plurals>
 </resources>

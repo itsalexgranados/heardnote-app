@@ -38,8 +38,29 @@ object TranscriptHistory {
     }
 
     private fun find(context: Context, id: String): Entry? =
-        runCatching { read(file(context, id)) }.getOrNull()
+        runCatching { read(file(context, id)) }.getOrNull() ?: RecordingFolder.find(id)
 
+    private fun kept(context: Context): List<Entry> =
+        dir(context).listFiles()?.mapNotNull { file -> runCatching { read(file) }.getOrNull() }.orEmpty()
+
+    internal fun audioInUse(context: Context): Set<String> = kept(context).mapNotNullTo(HashSet()) { it.audio }
+
+    internal fun insideTheApp(context: Context): List<Entry> =
+        kept(context).filter { it.audio != null && !it.audio.startsWith("/") }
+
+    // Follows an audio file to its new place. False when the entry is gone or has other audio by now.
+    @Synchronized
+    internal fun relink(context: Context, id: String, from: String, to: String): Boolean {
+        val entry = runCatching { read(file(context, id)) }.getOrNull()?.takeIf { it.audio == from } ?: return false
+        return write(context, entry.copy(audio = to))
+    }
+
+    // What an earlier installation wrote next to the audio.
+    internal fun fromNote(json: String, found: Entry): Entry? = runCatching {
+        parse(JSONObject(json), found.id)?.copy(id = found.id, audio = found.audio)
+    }.getOrNull()
+
+    @Synchronized
     fun save(context: Context, transcript: TranscribeUi): Entry {
         transcript.historyId?.let { find(context, it) }?.let { recording ->
             val transcribed = recording.copy(
@@ -49,7 +70,8 @@ object TranscriptHistory {
             return transcribed
         }
         val entry = Entry(
-            id = System.currentTimeMillis().toString(36) + "-" + (0..9999).random(),
+            id = RecordingFolder.foundId(transcript.audio)
+                ?: (System.currentTimeMillis().toString(36) + "-" + (0..9999).random()),
             savedAtMs = System.currentTimeMillis(),
             fileName = transcript.fileName,
             modelName = transcript.modelName,
@@ -75,39 +97,33 @@ object TranscriptHistory {
         return saved
     }
 
-    fun load(context: Context): List<Entry> =
-        dir(context).listFiles()
-            ?.mapNotNull { file -> runCatching { read(file) }.getOrNull() }
-            ?.sortedByDescending { it.savedAtMs }
-            ?: emptyList()
+    fun load(context: Context): List<Entry> {
+        val kept = kept(context)
+        return (kept + RecordingFolder.others(kept.mapNotNullTo(HashSet()) { it.audio })).sortedByDescending { it.savedAtMs }
+    }
 
-    fun delete(context: Context, id: String) {
-        try {
-            RecordingLibrary.delete(context, find(context, id)?.audio)
-            file(context, id).delete()
+    @Synchronized
+    fun delete(context: Context, id: String): Boolean {
+        return try {
+            // An entry whose audio can't be deleted stays, instead of coming back later without its text.
+            RecordingLibrary.delete(context, find(context, id)?.audio) && (file(context, id).delete() || !file(context, id).exists())
         } catch (e: Throwable) {
-            Log.w(LOG_TAG, "Couldn't drop the kept transcript", e)
+            Log.w(LOG_TAG, "Couldn't delete the kept transcript", e)
+            false
         }
     }
 
     // A blank title drops the custom name, the row falls back to the file name.
+    @Synchronized
     fun rename(context: Context, id: String, title: String) {
-        val entry = runCatching { read(file(context, id)) }.getOrNull() ?: return
+        val entry = find(context, id) ?: return
         write(context, entry.copy(title = title.trim().takeIf { it.isNotBlank() }))
     }
 
+    @Synchronized
     fun setFavorite(context: Context, id: String, favorite: Boolean) {
         val entry = find(context, id) ?: return
         write(context, entry.copy(favorite = favorite))
-    }
-
-    fun clearAll(context: Context) {
-        try {
-            load(context).forEach { RecordingLibrary.delete(context, it.audio) }
-            dir(context).listFiles()?.forEach { it.delete() }
-        } catch (e: Throwable) {
-            Log.w(LOG_TAG, "Couldn't clear the kept transcripts", e)
-        }
     }
 
     internal fun write(context: Context, entry: Entry): Boolean {
@@ -141,6 +157,7 @@ object TranscriptHistory {
                 .put(FAVORITE, entry.favorite)
             dir(context).mkdirs()
             file(context, entry.id).writeText(json.toString())
+            RecordingLibrary.describe(context, entry.audio, json.toString())
             true
         } catch (e: Throwable) {
             Log.w(LOG_TAG, "Couldn't keep the transcript", e)
@@ -148,8 +165,9 @@ object TranscriptHistory {
         }
     }
 
-    private fun read(file: File): Entry? {
-        val json = JSONObject(file.readText())
+    private fun read(file: File): Entry? = parse(JSONObject(file.readText()), file.nameWithoutExtension)
+
+    private fun parse(json: JSONObject, name: String): Entry? {
         val text = json.optString(TEXT)
         val audio = json.optString(AUDIO).takeIf { it.isNotBlank() }
         if (text.isBlank() && audio == null) {
@@ -174,7 +192,7 @@ object TranscriptHistory {
             )
         }
         return Entry(
-            id = json.optString(ID).ifBlank { file.nameWithoutExtension },
+            id = json.optString(ID).ifBlank { name },
             savedAtMs = json.optLong(SAVED_AT),
             fileName = json.optString(NAME),
             modelName = json.optString(MODEL).takeIf { it.isNotBlank() },

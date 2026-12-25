@@ -600,11 +600,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     private fun history(): List<TranscriptHistory.Entry> =
         historyCache ?: TranscriptHistory.load(ctx).also { historyCache = it }
 
-    fun deleteHistoryEntry(id: String) {
-        TranscriptHistory.delete(ctx, id)
-        historyCache = null
-        push()
-    }
+    fun deleteHistoryEntry(id: String) = RecordingLibrary.deleteEntries(ctx, listOf(id))
 
     fun renameHistoryEntry(id: String, title: String) {
         TranscriptHistory.rename(ctx, id, title)
@@ -614,12 +610,6 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     fun transcribeHistoryEntry(id: String) {
         history().firstOrNull { it.id == id }?.let { TranscriptionRun.startRecording(ctx, it) }
-    }
-
-    fun clearHistory() {
-        TranscriptHistory.clearAll(ctx)
-        historyCache = null
-        push()
     }
 
     internal suspend fun saveReviewedCopy(source: TranscriptReviewSource, text: String): Boolean {

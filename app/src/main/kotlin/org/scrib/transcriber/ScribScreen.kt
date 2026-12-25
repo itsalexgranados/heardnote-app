@@ -125,9 +125,8 @@ private val BOTTOM_TABS = listOf(ScribTab.Home, ScribTab.File)
 
 internal enum class SettingsPage(val labelRes: Int) {
     Main(R.string.nav_settings),
-    Models(R.string.heardnote_settings_models),
-    Keyboard(R.string.heardnote_settings_keyboard),
-    Advanced(R.string.heardnote_settings_advanced)
+    Transcription(R.string.heardnote_settings_transcription),
+    Models(R.string.heardnote_settings_models)
 }
 
 @Composable
@@ -149,11 +148,6 @@ internal fun ScribScreen(
     onTranscribeAfterStop: (Boolean) -> Unit,
     onPauseMediaOnRecording: (Boolean) -> Unit,
     onKeyboardStats: (Boolean) -> Unit,
-    onKeyboardAutoListen: (Boolean) -> Unit,
-    onKeyboardKeepOpen: (Boolean) -> Unit,
-    onKeyboardDeleteWords: (Boolean) -> Unit,
-    onKeyboardSelectFinal: (Boolean) -> Unit,
-    onKeyboardHeight: (KeyboardHeight) -> Unit,
     onConfigureKeyboardLayouts: (Boolean, List<String>, List<String>) -> Unit,
     onImportSherpa: (String, String, List<String>?, Map<String, Uri>, (Throwable?) -> Unit) -> Unit,
     sherpaPlugin: SherpaPlugin?,
@@ -176,7 +170,6 @@ internal fun ScribScreen(
     onDeleteHistory: (String) -> Unit,
     onTranscribeHistory: (String) -> Unit,
     onRenameHistory: (String, String) -> Unit,
-    onClearHistory: () -> Unit,
     onSaveHistoryFile: (String, Uri, TranscriptFormat) -> Unit,
     onSaveReviewedCopy: suspend (TranscriptReviewSource, String) -> Boolean,
     onTogglePinned: (String) -> Unit,
@@ -203,9 +196,8 @@ internal fun ScribScreen(
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var openHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var playOnOpen by remember { mutableStateOf(false) }
-    var editOnOpen by remember { mutableStateOf(false) }
     var favoritesOpen by rememberSaveable { mutableStateOf(false) }
-    var openTextId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selection by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // A run shows its progress in the list; its own dialog opens on request or once it ends.
     var showRun by rememberSaveable { mutableStateOf(false) }
     var modelFilter by rememberSaveable { mutableStateOf(ModelCatalogFilter.All) }
@@ -301,9 +293,9 @@ internal fun ScribScreen(
 
     val goBack = {
         when {
-            tab == ScribTab.Keyboard -> openSettings(SettingsPage.Keyboard)
+            tab == ScribTab.Keyboard -> openSettings(SettingsPage.Main)
             tab == ScribTab.Settings && settingsPage == SettingsPage.Models && allModels -> allModels = false
-            tab == ScribTab.Settings && settingsPage == SettingsPage.Keyboard -> settingsPage = SettingsPage.Advanced
+            tab == ScribTab.Settings && settingsPage == SettingsPage.Models -> settingsPage = SettingsPage.Transcription
             tab == ScribTab.Settings && settingsPage != SettingsPage.Main -> settingsPage = SettingsPage.Main
             else -> tab = ScribTab.Home
         }
@@ -319,13 +311,13 @@ internal fun ScribScreen(
 
     Column(Modifier.fillMaxSize().background(cs.background)) {
         Column(Modifier.weight(1f).statusBarsPadding()) {
-            if (tab == ScribTab.Home && favoritesOpen) {
-                // The favorites bring their own title and way back.
+            if (tab == ScribTab.Home && (favoritesOpen || selection.isNotEmpty())) {
+                // The favorites and the selection bring their own title and way back.
             } else if (tab in BOTTOM_TABS) {
                 AppBar(onSettings = { openSettings(SettingsPage.Main) })
             } else {
                 SettingsBar(
-                    stringResource(if (tab == ScribTab.Settings) settingsPage.labelRes else R.string.heardnote_settings_keys),
+                    stringResource(if (tab == ScribTab.Settings) settingsPage.labelRes else R.string.nav_keyboard),
                     onBack = goBack
                 )
             }
@@ -341,11 +333,8 @@ internal fun ScribScreen(
                     onOpenRun = { showRun = true },
                     onCancelRun = onCancelTranscription,
                     onCancelFinishing = onCancelRecording,
-                    onRename = onRenameHistory,
-                    onDelete = onDeleteHistory,
-                    onTranscribe = onTranscribeHistory.takeIf { state.activeName != null && transcription?.running != true },
-                    onEdit = { entry -> editOnOpen = true; openHistoryId = entry.id },
-                    onOpenText = { openTextId = it.id },
+                    selection = selection,
+                    onSelection = { selection = it },
                     header = if (state.firstRun) {
                         { NudgeCard(state, actions, onOpenSettings = { openSettings(SettingsPage.Models) }) }
                     } else if (state.activeName == null) {
@@ -389,24 +378,16 @@ internal fun ScribScreen(
                     onRequestDelete = { deleteTarget = it },
                     onSkipSilence = onSkipSilence,
                     onTranscribeAfterStop = onTranscribeAfterStop,
-                    onKeyboardAutoListen = onKeyboardAutoListen,
-                    onKeyboardKeepOpen = onKeyboardKeepOpen,
-                    onKeyboardDeleteWords = onKeyboardDeleteWords,
-                    onKeyboardSelectFinal = onKeyboardSelectFinal,
-                    onKeyboardHeight = onKeyboardHeight,
                     page = settingsPage,
                     allModels = allModels,
                     onAllModels = { allModels = it },
                     onPage = { settingsPage = it },
-                    onOpenKeys = { tab = ScribTab.Keyboard },
-                    canClear = state.history.isNotEmpty() && transcription?.running != true && recording == null,
-                    onClearHistory = onClearHistory,
                     onAbout = onAbout,
                     onOpenDictionary = { openDictionary(context) }
                 )
             }
         }
-        if (tab in BOTTOM_TABS && !(tab == ScribTab.Home && favoritesOpen)) BottomBar(tab, false, BOTTOM_TABS) { tab = it }
+        if (tab in BOTTOM_TABS && !(tab == ScribTab.Home && (favoritesOpen || selection.isNotEmpty()))) BottomBar(tab, false, BOTTOM_TABS) { tab = it }
     }
 
     if (showAdd) {
@@ -520,29 +501,20 @@ internal fun ScribScreen(
             var showText by rememberSaveable(id) { mutableStateOf(audio == null) }
             if (audio != null) {
                 RecordingScreen(
-                    entry, audio, playOnOpen, editOnOpen,
+                    entry, audio, playOnOpen,
                     canTranscribe = state.activeName != null && transcription?.running != true,
                     canChange = transcription?.running != true || transcription.historyId != id,
                     onTranscribe = { openHistoryId = null; onTranscribeHistory(id) },
                     onOpenText = { showText = true },
                     onRename = { onRenameHistory(id, it) },
                     onDelete = { openHistoryId = null; onDeleteHistory(id) },
-                    onOpenOther = { editOnOpen = false; playOnOpen = false; openHistoryId = it },
-                    onClose = { openHistoryId = null; playOnOpen = false; editOnOpen = false }
+                    onOpenOther = { playOnOpen = false; openHistoryId = it },
+                    onClose = { openHistoryId = null; playOnOpen = false }
                 )
             }
             if (showText) HistoryEntryDialog(
                 entry,
                 onClose = { if (audio != null) showText = false else openHistoryId = null },
-                onSaveFile = { uri, format -> onSaveHistoryFile(id, uri, format) },
-                onSaveReviewedCopy = onSaveReviewedCopy
-            )
-        }
-    }
-    openTextId?.let { id ->
-        state.history.firstOrNull { it.id == id }?.let { entry ->
-            HistoryEntryDialog(
-                entry, onClose = { openTextId = null },
                 onSaveFile = { uri, format -> onSaveHistoryFile(id, uri, format) },
                 onSaveReviewedCopy = onSaveReviewedCopy
             )
@@ -943,38 +915,14 @@ private fun SettingsTab(
     onRequestDelete: (String) -> Unit,
     onSkipSilence: (Boolean) -> Unit,
     onTranscribeAfterStop: (Boolean) -> Unit,
-    onKeyboardAutoListen: (Boolean) -> Unit,
-    onKeyboardKeepOpen: (Boolean) -> Unit,
-    onKeyboardDeleteWords: (Boolean) -> Unit,
-    onKeyboardSelectFinal: (Boolean) -> Unit,
-    onKeyboardHeight: (KeyboardHeight) -> Unit,
     page: SettingsPage,
     allModels: Boolean,
     onAllModels: (Boolean) -> Unit,
     onPage: (SettingsPage) -> Unit,
-    onOpenKeys: () -> Unit,
-    canClear: Boolean,
-    onClearHistory: () -> Unit,
     onAbout: () -> Unit,
     onOpenDictionary: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    var confirmClear by rememberSaveable { mutableStateOf(false) }
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.history_clear_title)) },
-            text = { Text(stringResource(R.string.heardnote_clear_message)) },
-            confirmButton = {
-                TactileTextButton(onClick = { confirmClear = false; onClearHistory() }) {
-                    Text(stringResource(R.string.history_clear_all), color = cs.error)
-                }
-            },
-            dismissButton = {
-                TactileTextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
-            }
-        )
-    }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(page, allModels) { list.scrollToItem(0) }
     LazyColumn(
@@ -984,14 +932,32 @@ private fun SettingsTab(
         if (page == SettingsPage.Main) {
             if (state.firstRun) item { NudgeCard(state, actions, onOpenSettings = { onPage(SettingsPage.Models) }) }
             item {
+                ServiceCard(
+                    "◆", stringResource(R.string.heardnote_settings_transcription),
+                    stringResource(R.string.heardnote_settings_transcription_sub), tag = "heardnote/settings/transcription"
+                ) { onPage(SettingsPage.Transcription) }
+            }
+            item {
+                RecordingFolderPicker { folder, choose ->
+                    ServiceCard("📁", stringResource(R.string.heardnote_folder_title), folder, tag = "heardnote/settings/folder", onClick = choose)
+                }
+            }
+            item {
+                KeyboardToggleEntry(
+                    state.transcribeAfterStop, onTranscribeAfterStop,
+                    R.string.transcribe_after_stop, R.string.transcribe_after_stop_sub,
+                    glyph = "◉"
+                )
+            }
+            item { AppThemeEntry() }
+            item { ServiceCard("ⓘ", stringResource(R.string.about), tag = "scrib/appbar/about", onClick = onAbout) }
+        }
+        if (page == SettingsPage.Transcription) {
+            item {
                 ServiceCard("◆", stringResource(R.string.heardnote_settings_model), state.activeName ?: stringResource(R.string.no_active_model)) { onPage(SettingsPage.Models) }
             }
             item { DictionaryEntry(state.dictionaryEnabled, onOpenDictionary) }
-            item { AppThemeEntry() }
-            item {
-                ServiceCard("⚙", stringResource(R.string.heardnote_settings_advanced), stringResource(R.string.heardnote_settings_advanced_sub)) { onPage(SettingsPage.Advanced) }
-            }
-            item { ServiceCard("ⓘ", stringResource(R.string.about), tag = "scrib/appbar/about", onClick = onAbout) }
+            if (BuildConfig.LOCAL_MODELS) item { SkipSilenceEntry(state, onSkipSilence) }
         }
         if (page == SettingsPage.Models && !allModels) {
             // What the phone already has and what suits it; the full catalogue is one tap away.
@@ -1080,106 +1046,6 @@ private fun SettingsTab(
                 item { StatusBox(state.statusMsg, state.statusError) }
             }
         }
-        if (page == SettingsPage.Keyboard) {
-            item {
-                ServiceCard("⌨", stringResource(R.string.heardnote_settings_keys), stringResource(R.string.heardnote_settings_keys_sub)) { onOpenKeys() }
-            }
-            if (BuildConfig.LOCAL_MODELS) {
-                item {
-                    KeyboardToggleEntry(state.keyboardAutoListen, onKeyboardAutoListen,
-                        R.string.keyboard_auto_listen_title, R.string.keyboard_auto_listen_sub)
-                }
-                item {
-                    KeyboardToggleEntry(state.keyboardKeepOpen, onKeyboardKeepOpen,
-                        R.string.keyboard_keep_open_title, R.string.keyboard_keep_open_sub)
-                }
-                item {
-                    KeyboardToggleEntry(state.keyboardDeleteWords, onKeyboardDeleteWords,
-                        R.string.keyboard_delete_words_title, R.string.keyboard_delete_words_sub)
-                }
-            }
-            item {
-                KeyboardToggleEntry(
-                    state.keyboardSelectFinal, onKeyboardSelectFinal,
-                    R.string.keyboard_select_final_title, R.string.keyboard_select_final_sub
-                )
-            }
-            item { KeyboardHeightEntry(state.keyboardHeight, onKeyboardHeight) }
-        }
-        if (page == SettingsPage.Advanced) {
-            item {
-                KeyboardToggleEntry(
-                    state.transcribeAfterStop, onTranscribeAfterStop,
-                    R.string.transcribe_after_stop, R.string.transcribe_after_stop_sub,
-                    glyph = "◉"
-                )
-            }
-            if (BuildConfig.LOCAL_MODELS) item { SkipSilenceEntry(state, onSkipSilence) }
-            item {
-                ServiceCard("⌨", stringResource(R.string.heardnote_settings_keyboard), stringResource(R.string.heardnote_settings_keyboard_sub)) { onPage(SettingsPage.Keyboard) }
-            }
-            if (canClear) {
-                item {
-                    ServiceCard("✕", stringResource(R.string.heardnote_clear_all)) { confirmClear = true }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyboardHeightEntry(selected: KeyboardHeight, onSelect: (KeyboardHeight) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val title = stringResource(R.string.keyboard_height)
-    val tap = tapFeedback()
-    fun label(value: KeyboardHeight): Int = when (value) {
-        KeyboardHeight.COMPACT -> R.string.keyboard_height_compact
-        KeyboardHeight.STANDARD -> R.string.keyboard_height_standard
-        KeyboardHeight.TALL -> R.string.keyboard_height_tall
-    }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .testTag("scrib/settings/keyboard-height")
-            .clickableRow(RoundedCornerShape(14.dp)) { expanded = true }
-    ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, modifier = Modifier.weight(1f))
-            Text(stringResource(label(selected)), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    if (expanded) {
-        AlertDialog(
-            onDismissRequest = { expanded = false },
-            title = { Text(title) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                    KeyboardHeight.entries.forEach { height ->
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .selectable(selected = height == selected, role = Role.RadioButton) {
-                                    tap()
-                                    onSelect(height)
-                                    expanded = false
-                                },
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = height == selected, onClick = null)
-                            Text(stringResource(label(height)))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TactileTextButton(onClick = { expanded = false }) { Text(stringResource(android.R.string.cancel)) }
-            }
-        )
     }
 }
 
@@ -2204,12 +2070,12 @@ private fun SkipSilenceEntry(state: ScribUiState, onToggle: (Boolean) -> Unit) {
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.vad_entry_title), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (usable) cs.onSurface else cs.onSurfaceVariant)
+                Text(stringResource(R.string.heardnote_silence_title), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (usable) cs.onSurface else cs.onSurfaceVariant)
                 Text(
                     when {
-                        !usable -> stringResource(R.string.vad_entry_unsupported)
+                        !usable -> stringResource(R.string.heardnote_silence_unsupported)
                         busy -> stringResource(R.string.vad_entry_downloading, state.vadProgress)
-                        else -> stringResource(R.string.vad_entry_sub)
+                        else -> stringResource(R.string.heardnote_silence_sub)
                     },
                     fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, lineHeight = 16.sp
                 )

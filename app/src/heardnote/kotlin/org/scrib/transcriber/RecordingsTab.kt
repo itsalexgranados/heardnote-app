@@ -3,7 +3,7 @@ package org.scrib.transcriber
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -39,9 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -84,18 +83,14 @@ internal fun RecordingsTab(
     onOpenRun: () -> Unit,
     onCancelRun: () -> Unit,
     onCancelFinishing: () -> Unit,
-    onRename: (String, String) -> Unit,
-    onDelete: (String) -> Unit,
-    // Null while a transcription is running or there is no model.
-    onTranscribe: ((String) -> Unit)?,
-    onEdit: (TranscriptHistory.Entry) -> Unit,
-    onOpenText: (TranscriptHistory.Entry) -> Unit,
+    // The recordings picked with a long press; while there are any, a tap picks instead of opening.
+    selection: List<String>,
+    onSelection: (List<String>) -> Unit,
     header: (@Composable () -> Unit)?
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
-    var menuId by rememberSaveable { mutableStateOf<String?>(null) }
     val favorites = remember(history) { history.filter { it.favorite } }
     // Taking the last star away leaves nothing to look at in there.
     val inFolder = folderOpen && favorites.isNotEmpty()
@@ -104,86 +99,102 @@ internal fun RecordingsTab(
     val shown = remember(search, query) { search.find(query) }
     val months = remember(shown) { shown.groupBy { YearMonth.from(dayOf(it.savedAtMs)) } }
     val focus = LocalFocusManager.current
-    BackHandler(query.isNotEmpty() || inFolder) {
-        if (query.isNotEmpty()) query = "" else onFolder(false)
+    // A recording being transcribed has to stay where its text will be written.
+    val isBusy = { id: String -> run?.historyId == id || finishing?.historyId == id }
+    val picked = remember(history, selection, run?.historyId, finishing?.historyId) {
+        history.filter { it.id in selection && !isBusy(it.id) }
+    }
+    val selecting = picked.isNotEmpty()
+    LaunchedEffect(picked.size) { if (picked.size != selection.size) onSelection(picked.map { it.id }) }
+    fun toggle(id: String) = onSelection(if (id in selection) selection - id else selection + id)
+    BackHandler(query.isNotEmpty() || inFolder || selecting) {
+        if (selecting) onSelection(emptyList()) else if (query.isNotEmpty()) query = "" else onFolder(false)
         focus.clearFocus()
     }
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize().testTag("heardnote/recordings"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp)
-        ) {
-            if (header != null && !inFolder) item(key = "header") { header() }
-            if (history.isNotEmpty() && !inFolder) item(key = "search") { SearchField(query) { query = it } }
-            if (inFolder) {
-                item(key = "folder") { FolderHeader { onFolder(false) } }
-            } else if (favorites.isNotEmpty() && query.isBlank()) {
-                item(key = "folder") { FavoritesFolder(favorites.size) { focus.clearFocus(); onFolder(true) } }
-            }
-            if (run != null && !inFolder && query.isBlank() && history.none { it.id == run.historyId }) {
-                item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
-            }
-            if (shown.isEmpty() && run == null) {
-                item(key = "empty") {
-                    Text(
-                        if (query.isBlank()) stringResource(R.string.heardnote_empty)
-                        else stringResource(R.string.heardnote_no_matches, query.trim()),
-                        fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 72.dp)
-                    )
+    Column(Modifier.fillMaxSize()) {
+        if (selecting) SelectionBar(
+            picked,
+            onSelectAll = { onSelection((selection + shown.map { it.id }.filterNot(isBusy)).distinct()) },
+            onDone = { onSelection(emptyList()) }
+        )
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("heardnote/recordings"),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp)
+            ) {
+                if (header != null && !inFolder) item(key = "header") { header() }
+                if (history.isNotEmpty() && !inFolder) item(key = "search") { SearchField(query) { query = it } }
+                if (inFolder) {
+                    if (!selecting) item(key = "folder") { FolderHeader { onFolder(false) } }
+                } else if (favorites.isNotEmpty() && query.isBlank()) {
+                    item(key = "folder") { FavoritesFolder(favorites.size, enabled = !selecting) { focus.clearFocus(); onFolder(true) } }
+                }
+                if (run != null && !inFolder && query.isBlank() && history.none { it.id == run.historyId }) {
+                    item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
+                }
+                if (shown.isEmpty() && run == null) {
+                    item(key = "empty") {
+                        Text(
+                            if (query.isBlank()) stringResource(R.string.heardnote_empty)
+                            else stringResource(R.string.heardnote_no_matches, query.trim()),
+                            fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 72.dp, bottom = 16.dp)
+                        )
+                        // After installing again the folder has to be pointed at once more.
+                        if (query.isBlank() && !inFolder) RecordingFolderPicker { _, choose ->
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                TactileTextButton(onClick = choose) { Text(stringResource(R.string.heardnote_folder_existing)) }
+                            }
+                        }
+                    }
+                }
+                months.forEach { (month, entries) ->
+                    item(key = "month:$month") {
+                        Text(
+                            monthLabel(month), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface,
+                            modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 12.dp)
+                        )
+                    }
+                    items(entries, key = { it.id }) { entry ->
+                        val running = run?.takeIf { it.historyId == entry.id }
+                        val completing = finishing?.historyId == entry.id
+                        RecordingRow(
+                            context, entry, query,
+                            busy = running != null || completing,
+                            percent = running?.percent ?: -1,
+                            selected = if (selecting) entry.id in selection else null,
+                            onOpen = {
+                                focus.clearFocus()
+                                if (!selecting) onOpen(entry, false) else if (!isBusy(entry.id)) toggle(entry.id)
+                            },
+                            onPlay = { focus.clearFocus(); onOpen(entry, true) },
+                            onCancel = if (running != null) onCancelRun else onCancelFinishing,
+                            onSelect = { focus.clearFocus(); toggle(entry.id) }
+                        )
+                    }
                 }
             }
-            months.forEach { (month, entries) ->
-                item(key = "month:$month") {
-                    Text(
-                        monthLabel(month), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface,
-                        modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 12.dp)
-                    )
-                }
-                items(entries, key = { it.id }) { entry ->
-                    val running = run?.takeIf { it.historyId == entry.id }
-                    val completing = finishing?.historyId == entry.id
-                    RecordingRow(
-                        context, entry, query,
-                        busy = running != null || completing,
-                        percent = running?.percent ?: -1,
-                        onOpen = { focus.clearFocus(); onOpen(entry, false) },
-                        onPlay = { focus.clearFocus(); onOpen(entry, true) },
-                        onCancel = if (running != null) onCancelRun else onCancelFinishing,
-                        onMenu = { focus.clearFocus(); menuId = entry.id }
-                    )
+            val recordLabel = stringResource(R.string.nav_record)
+            if (!inFolder && !selecting) Surface(
+                onClick = withTapFeedback { focus.clearFocus(); onRecord() }, enabled = finishing == null,
+                shape = CircleShape, color = if (finishing == null) cs.primary else cs.surfaceContainer,
+                contentColor = if (finishing == null) cs.onPrimary else cs.onSurfaceVariant, shadowElevation = 4.dp,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).size(76.dp)
+                    .testTag("heardnote/record").semantics { contentDescription = recordLabel }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_tab_mic), null, Modifier.size(34.dp))
                 }
             }
-        }
-        val recordLabel = stringResource(R.string.nav_record)
-        if (!inFolder) Surface(
-            onClick = withTapFeedback { focus.clearFocus(); onRecord() }, enabled = finishing == null,
-            shape = CircleShape, color = if (finishing == null) cs.primary else cs.surfaceContainer,
-            contentColor = if (finishing == null) cs.onPrimary else cs.onSurfaceVariant, shadowElevation = 4.dp,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).size(76.dp)
-                .testTag("heardnote/record").semantics { contentDescription = recordLabel }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_tab_mic), null, Modifier.size(34.dp))
-            }
-        }
-    }
-    menuId?.let { id ->
-        history.firstOrNull { it.id == id }?.let { entry ->
-            RecordingMenu(
-                entry, onClose = { menuId = null }, onRename = { onRename(id, it) }, onDelete = { onDelete(id) },
-                onOpenText = { onOpenText(entry) }, onEdit = { onEdit(entry) },
-                onTranscribe = onTranscribe?.let { { it(id) } }
-            )
         }
     }
 }
 
 @Composable
-private fun FavoritesFolder(count: Int, onOpen: () -> Unit) {
+private fun FavoritesFolder(count: Int, enabled: Boolean, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        onClick = withTapFeedback(onOpen), color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer,
+        onClick = withTapFeedback(onOpen), enabled = enabled, color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("heardnote/favorites")
     ) {
@@ -259,10 +270,12 @@ private fun RecordingRow(
     query: String,
     busy: Boolean,
     percent: Int,
+    // Null while nothing is being picked.
+    selected: Boolean?,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onCancel: () -> Unit,
-    onMenu: () -> Unit
+    onSelect: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
     val length by produceState(AudioLengths.known(entry.audio), entry.audio) {
@@ -275,15 +288,15 @@ private fun RecordingRow(
             .format(Date(entry.savedAtMs))
     }
     Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(24.dp),
+        color = if (selected == true) cs.secondaryContainer else cs.surfaceContainer, shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .semantics { if (selected != null) this.selected = selected }
     ) {
         Column(
             Modifier.combinedClickable(
                 onClick = onOpen,
-                // A recording being transcribed has to stay where its text will be written.
-                onLongClick = if (busy) null else onMenu,
-                onLongClickLabel = stringResource(R.string.heardnote_more)
+                onLongClick = if (busy) null else onSelect,
+                onLongClickLabel = stringResource(R.string.heardnote_select)
             ).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 18.dp)
         ) {
             Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -297,6 +310,16 @@ private fun RecordingRow(
                 )
                 if (busy) {
                     TactileTextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+                } else if (selected != null) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Surface(
+                            shape = CircleShape, modifier = Modifier.size(26.dp),
+                            color = if (selected) cs.primary else Color.Transparent, contentColor = cs.onPrimary,
+                            border = if (selected) null else BorderStroke(2.dp, cs.outline)
+                        ) {
+                            if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.padding(4.dp))
+                        }
+                    }
                 } else if (entry.audio != null) {
                     TactileIconButton(onClick = onPlay) {
                         Icon(
@@ -325,25 +348,9 @@ private fun RecordingRow(
                     if (entry.text.isBlank()) Text(
                         stringResource(R.string.heardnote_no_text), fontSize = 13.sp, color = cs.primary
                     )
-                    SpeechStrip(entry.segments, length ?: 0L)
+                    SoundLine(entry, length ?: 0L)
                 }
             }
-        }
-    }
-}
-
-// Where in the recording somebody speaks, as far as its transcript knows.
-@Composable
-private fun SpeechStrip(segments: List<TranscriptSegment>, length: Long) {
-    val cs = MaterialTheme.colorScheme
-    val speech = remember(segments) { speechSpans(segments) }
-    Canvas(Modifier.fillMaxWidth().padding(top = 14.dp).height(4.dp)) {
-        val round = CornerRadius(size.height / 2)
-        drawRoundRect(cs.outlineVariant, cornerRadius = round)
-        if (length > 0) speech.forEach {
-            val from = (size.width * it.startMs / length).coerceIn(0f, size.width)
-            val to = (size.width * it.endMs / length).coerceIn(from, size.width)
-            drawRoundRect(cs.primary, Offset(from, 0f), Size((to - from).coerceAtLeast(size.height), size.height), round)
         }
     }
 }
@@ -415,7 +422,7 @@ internal object AudioLengths {
         return try {
             retriever.setDataSource(file.path)
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-                ?.also { lengths[file.name] = it }
+                ?.also { lengths[audio.orEmpty()] = it }
         } catch (e: RuntimeException) {
             null
         } finally {

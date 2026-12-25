@@ -331,7 +331,7 @@ object TranscriptionRun {
                         if (!published) {
                             if (persistTranscript) TranscriptStore.clear(app)
                             // A recording outlives a cancelled transcription of it.
-                            if (historyId == null) saved?.let { TranscriptHistory.delete(app, it.id) }
+                            if (historyId == null) saved?.takeIf { !RecordingFolder.isFound(it.id) }?.let { TranscriptHistory.delete(app, it.id) }
                             if (saved != null) historyChanged()
                             _state.value = null
                             result = TranscriptionRunResult.CANCELLED

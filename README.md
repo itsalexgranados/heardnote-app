@@ -13,6 +13,10 @@ transcription. Its own documentation is in [SCRIB.md](SCRIB.md).
 - The audio of every recording is kept, and so is a copy of the audio files you
   import. Scrib deletes a recording once it has its text. Imported videos keep
   only their text.
+- Finished recordings go to `Documents/Voice Notes`, or to the folder you choose in
+  the settings, with their texts in a `Transcripts` folder inside. They stay there
+  if the app is uninstalled. Audio that is already in the folder is listed too.
+  Before Android 11 recordings stay inside the app until you choose a folder.
 - The microphone writes to disk first and the model reads from there, so a slow,
   failed or cancelled transcription never costs any audio. A recording cut short
   by a crash is recovered the next time the app opens.

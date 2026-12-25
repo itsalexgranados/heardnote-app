@@ -81,7 +81,6 @@ internal fun RecordingScreen(
     entry: TranscriptHistory.Entry,
     audio: File,
     playOnOpen: Boolean,
-    editOnOpen: Boolean,
     canTranscribe: Boolean,
     // False while its text is being written.
     canChange: Boolean,
@@ -92,7 +91,7 @@ internal fun RecordingScreen(
     onOpenOther: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    var editing by rememberSaveable(entry.id) { mutableStateOf(editOnOpen && canChange) }
+    var editing by rememberSaveable(entry.id) { mutableStateOf(false) }
     var textView by rememberSaveable(entry.id) { mutableStateOf(entry.text.isNotBlank()) }
     // Shared with the editor, so that opening it doesn't prepare the same audio again.
     val wave = rememberWave(audio, wanted = !textView || editing)

@@ -82,11 +82,6 @@ class MainActivity : ComponentActivity() {
                         onTranscribeAfterStop = vm::setTranscribeAfterStop,
                         onPauseMediaOnRecording = vm::setPauseMediaOnRecording,
                         onKeyboardStats = vm::setKeyboardStats,
-                        onKeyboardAutoListen = vm::setKeyboardAutoListen,
-                        onKeyboardKeepOpen = vm::setKeyboardKeepOpen,
-                        onKeyboardDeleteWords = vm::setKeyboardDeleteWords,
-                        onKeyboardSelectFinal = vm::setKeyboardSelectFinal,
-                        onKeyboardHeight = vm::setKeyboardHeight,
                         onConfigureKeyboardLayouts = vm::setKeyboardLayouts,
                         onImportSherpa = vm::importSherpa,
                         sherpaPlugin = SherpaPlugins.plugin,
@@ -111,7 +106,6 @@ class MainActivity : ComponentActivity() {
                         onDeleteHistory = vm::deleteHistoryEntry,
                         onTranscribeHistory = vm::transcribeHistoryEntry,
                         onRenameHistory = vm::renameHistoryEntry,
-                        onClearHistory = vm::clearHistory,
                         onSaveHistoryFile = vm::saveHistoryEntryToFile,
                         onSaveReviewedCopy = vm::saveReviewedCopy,
                         onTogglePinned = vm::togglePinned,
@@ -159,6 +153,7 @@ class MainActivity : ComponentActivity() {
     // still coming to the front is dropped without ever showing the dialog.
     override fun onResume() {
         super.onResume()
+        RecordingLibrary.refresh(this)
         if (!pendingMicrophone) {
             return
         }

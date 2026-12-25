@@ -251,9 +251,36 @@ private val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.5f, 0.75f)
 internal fun speedText(speed: Float): String =
     java.text.NumberFormat.getInstance().apply { maximumFractionDigits = 2 }.format(speed) + "×"
 
+private fun sharedName(audio: File, title: String) =
+    "${title.removeSuffix(".${audio.extension}").replace('/', '-')}.${audio.extension}"
+
+private fun sharedUri(context: Context, audio: File, title: String): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.files", audio, sharedName(audio, title))
+
+// Several at once: the audio of those that have it and the text of those that only have text.
+internal fun shareRecordings(context: Context, entries: List<TranscriptHistory.Entry>) {
+    val sounds = entries.mapNotNull { entry ->
+        RecordingLibrary.file(context, entry.audio)?.let { it to (entry.title ?: entry.fileName) }
+    }
+    val texts = entries.filter { RecordingLibrary.file(context, it.audio) == null && it.text.isNotBlank() }
+        .joinToString("\n\n") { "${it.title ?: it.fileName}\n${it.text}" }
+    if (sounds.isEmpty()) {
+        if (texts.isNotEmpty()) shareText(context, texts, entries.singleOrNull()?.title.orEmpty())
+        return
+    }
+    if (sounds.size == 1 && texts.isEmpty()) return shareAudio(context, sounds[0].first, sounds[0].second)
+    val uris = ArrayList(sounds.map { (audio, title) -> sharedUri(context, audio, title) })
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("audio/*")
+        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    if (texts.isNotEmpty()) send.putExtra(Intent.EXTRA_TEXT, texts)
+    send.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+    context.startActivity(Intent.createChooser(send, null))
+}
+
 private fun shareAudio(context: Context, audio: File, title: String) {
-    val name = "${title.removeSuffix(".${audio.extension}").replace('/', '-')}.${audio.extension}"
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", audio, name)
+    val name = sharedName(audio, title)
+    val uri = sharedUri(context, audio, title)
     val type = if (audio.extension == "wav") "audio/x-wav"
     else MimeTypeMap.getSingleton().getMimeTypeFromExtension(audio.extension) ?: "audio/*"
     val send = Intent(Intent.ACTION_SEND).setType(type)

@@ -151,7 +151,8 @@ class RecordingForegroundService : Service() {
             return
         }
         val entry = runCatching {
-            TranscriptHistory.saveRecording(this, current.name, current.spool.finish().name, System.currentTimeMillis(), current.title)
+            val audio = RecordingLibrary.keep(this, current.spool.finish(), current.title)
+            TranscriptHistory.saveRecording(this, current.name, audio, System.currentTimeMillis(), current.title)
         }.getOrNull()
         current.entry = entry
         TranscriptionRun.historyChanged()
