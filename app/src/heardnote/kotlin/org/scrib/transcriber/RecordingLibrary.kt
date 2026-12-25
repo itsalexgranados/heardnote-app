@@ -160,7 +160,7 @@ object RecordingLibrary {
             }?.let { return it.audio }
             if (!RecordingFolder.keepsTranscribed(context)) return null
             val copy = lighter(context, uri, video, size) ?: if (video) return null else {
-                val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "audio"
+                val extension = RecordingFolder.audioExtension(name) ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "audio"
                 val input = context.contentResolver.openInputStream(uri) ?: return null
                 File(dir(context), "${UUID.randomUUID()}.$extension").also { whole ->
                     target = whole

@@ -63,4 +63,11 @@ class RecordingFolderTest {
         assertEquals("Nota (3).wav", freeName(folder, "Nota", "wav"))
         assertEquals("Nota.m4a", freeName(folder, "Nota", "m4a"))
     }
+
+    @Test
+    fun aCopyKeepsTheExtensionOfItsName() {
+        assertEquals("m4a", RecordingFolder.audioExtension("Clase de hoy.M4A"))
+        assertEquals("opus", RecordingFolder.audioExtension("PTT-20261225-WA0001.opus"))
+        for (name in listOf(null, "audio", "clip.mp4", "nota.")) assertEquals(null, RecordingFolder.audioExtension(name))
+    }
 }

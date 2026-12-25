@@ -40,6 +40,10 @@ internal object RecordingFolder {
     private const val KEEP_TRANSCRIBED = "keepTranscribed"
     private val AUDIO = setOf("wav", "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "amr", "3gp", "mka")
 
+    // Safer than the type an app gives: the system's own Files calls an M4A an MP3.
+    internal fun audioExtension(name: String?): String? =
+        name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in AUDIO }
+
     // Folders of the phone's own sounds.
     private val SOUNDS = listOf("Ringtones", "Alarms", "Notifications")
     private const val INDEX_SECONDS = 10L
