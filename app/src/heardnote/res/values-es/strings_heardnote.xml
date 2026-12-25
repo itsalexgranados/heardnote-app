@@ -81,6 +81,7 @@
     <string name="heardnote_model_intro">Es lo que entiende tu voz. Se descarga una vez y funciona sin conexión.</string>
     <string name="heardnote_model_language">Idioma que más hablas</string>
     <string name="heardnote_language_any">Varios, o que lo detecte</string>
+    <string name="heardnote_language_choose">Elige tu idioma</string>
     <string name="heardnote_language_search">Buscar idioma</string>
     <string name="heardnote_model_others">Ver otros modelos</string>
     <string name="heardnote_model_size">%1$d MB</string>
@@ -103,10 +104,9 @@
     <string name="heardnote_mic_message">Android te pedirá el micrófono, que solo se usa mientras grabas.</string>
     <string name="heardnote_folder_title">Carpeta de grabaciones</string>
     <string name="heardnote_folder_private">Dentro de la app</string>
-    <string name="heardnote_folder_existing">¿Ya tienes grabaciones? Elige su carpeta</string>
+    <string name="heardnote_folder_existing">¿Ya tienes grabaciones? Búscalas</string>
     <string name="heardnote_earlier_title">Grabaciones de antes</string>
-    <string name="heardnote_earlier_message">%1$s ya estaba en este móvil. Permite el acceso a tu música y audio para ver aquí sus grabaciones.</string>
-    <string name="heardnote_earlier_show">Mostrarlas</string>
+    <string name="heardnote_earlier_message">Android oculta los audios de una instalación anterior. Busca en este móvil para recuperarlos.</string>
     <string name="heardnote_earlier_denied">Sin ese acceso, Android oculta esas grabaciones. Puedes permitirlo en los ajustes del móvil.</string>
     <string name="heardnote_earlier_texts_title">¿Recuperar también sus textos?</string>
     <string name="heardnote_earlier_texts_message">En la pantalla siguiente, toca «Usar esta carpeta» y luego «Permitir».</string>
@@ -146,4 +146,17 @@
     <string name="heardnote_section_recordings">Grabaciones</string>
     <string name="heardnote_section_app">Aplicación</string>
     <string name="heardnote_filter_all">Todas</string>
+    <string name="heardnote_find_button">Buscar</string>
+    <string name="heardnote_find_entry">Buscar grabaciones en este móvil</string>
+    <string name="heardnote_find_entry_sub">Añade a tu lista carpetas con audios</string>
+    <string name="heardnote_find_searching">Buscando audios…</string>
+    <string name="heardnote_find_title">Carpetas con audios</string>
+    <string name="heardnote_find_none">No hay audios</string>
+    <string name="heardnote_find_none_message">Android no muestra a Heardnote ningún audio en este móvil.</string>
+    <string name="heardnote_find_listed">ya en tu lista</string>
+    <string name="heardnote_find_add">Añadir a mi lista</string>
+    <plurals name="heardnote_find_count">
+        <item quantity="one">%1$d audio</item>
+        <item quantity="other">%1$d audios</item>
+    </plurals>
 </resources>

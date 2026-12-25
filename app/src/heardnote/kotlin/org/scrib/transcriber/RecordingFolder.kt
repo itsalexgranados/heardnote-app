@@ -4,10 +4,12 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
 import java.io.File
@@ -17,6 +19,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 
 // The folder of the phone where finished recordings live, in sight of the user and of other apps, so
@@ -28,11 +32,16 @@ internal object RecordingFolder {
     private const val PREFS = "recording_folder"
     private const val PATH = "path"
     private const val EARLIER = "earlier"
+    private const val MORE = "more"
     private const val DOCUMENTS = "com.android.externalstorage.documents"
     private const val FOUND = "folder-"
     private const val DEFAULT_NAME = "Voice Notes"
     private const val NOTES = "Transcripts"
     private val AUDIO = setOf("wav", "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "amr", "3gp", "mka")
+
+    // Folders of the phone's own sounds.
+    private val SOUNDS = listOf("Ringtones", "Alarms", "Notifications")
+    private const val INDEX_SECONDS = 10L
 
     // Files this app is writing or has just written, which are not somebody else's.
     private val ours = ConcurrentHashMap.newKeySet<String>()
@@ -78,12 +87,66 @@ internal object RecordingFolder {
     }
 
     // Texts next to the audio that this installation has no way to read yet.
-    fun hasNotes(context: Context): Boolean =
-        current(context)?.let { File(it, NOTES).isDirectory && document(context, it) == null } == true
+    fun hasNotes(context: Context, folder: File): Boolean =
+        File(folder, NOTES).isDirectory && document(context, folder) == null
+
+    // Where recordings are listed from: the folder in use and the ones found by the search.
+    private fun folders(context: Context): List<File> =
+        (listOfNotNull(current(context)) + prefs(context).getStringSet(MORE, null).orEmpty().map(::File)).distinct()
+
+    fun add(context: Context, paths: List<String>) {
+        val more = prefs(context).getStringSet(MORE, null).orEmpty() + paths - setOfNotNull(current(context)?.path)
+        prefs(context).edit().putStringSet(MORE, more).apply()
+        forget()
+    }
+
+    fun forget() {
+        found = emptyList()
+    }
+
+    // A folder with audio; listed when it needs no adding, texts when they are there to bring back.
+    class AudioFolder(
+        val path: String, val label: String, val count: Int, val listed: Boolean, val likely: Boolean, val texts: Boolean
+    )
+
+    // Every folder of the phone with audio. Android only shows what it has in its index, so it is
+    // asked to go over the usual places first.
+    fun search(context: Context): List<AudioFolder> {
+        val storage = Environment.getExternalStorageDirectory()
+        val places = (folders(context) + listOf("Documents", "Recordings", "Download").map { File(storage, it) })
+            .filter { it.isDirectory }.map { it.path }.distinct()
+        val done = CountDownLatch(places.size)
+        MediaScannerConnection.scanFile(context, places.toTypedArray(), null) { _, _ -> done.countDown() }
+        done.await(INDEX_SECONDS, TimeUnit.SECONDS)
+        val known = TranscriptHistory.audioInUse(context)
+        val shown = folders(context).map { it.path }
+        return indexed(context).filter { it.parent != null }.groupBy { it.parent!! }
+            .filterKeys { path -> SOUNDS.none { path == "${storage.path}/$it" || path.startsWith("${storage.path}/$it/") } }
+            .map { (path, files) ->
+                val foreign = files.any { it.path !in known && it.path !in ours }
+                val listed = path in shown || !foreign
+                AudioFolder(
+                    path, path.removePrefix(storage.path + "/").removePrefix("/storage/"), files.size, listed,
+                    likely = !listed && File(path).name == DEFAULT_NAME, texts = foreign && hasNotes(context, File(path))
+                )
+            }
+            .sortedWith(
+                compareByDescending<AudioFolder> { it.listed }.thenByDescending { it.likely }
+                    .thenBy { it.label.startsWith("Music") }.thenBy { it.label }
+            )
+    }
+
+    private fun indexed(context: Context): List<File> = runCatching {
+        val path = MediaStore.Audio.Media.DATA
+        context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, arrayOf(path), null, null, null)?.use {
+            generateSequence { if (it.moveToNext()) it.getString(0).orEmpty() else null }.map(::File).toList()
+        }
+    }.getOrNull().orEmpty().filter { !it.name.startsWith(".") && it.extension.lowercase(Locale.ROOT) in AUDIO }
 
     // Where the folder picker opens.
-    fun start(context: Context): Uri? {
-        val folder = current(context)?.also { runCatching { it.mkdirs() } } ?: return null
+    fun start(context: Context): Uri? = current(context)?.also { runCatching { it.mkdirs() } }?.let(::start)
+
+    fun start(folder: File): Uri? {
         val primary = Environment.getExternalStorageDirectory().path
         if (!folder.path.startsWith("$primary/")) return null
         return DocumentsContract.buildDocumentUri(DOCUMENTS, "primary:" + folder.path.removePrefix("$primary/"))
@@ -258,7 +321,9 @@ internal object RecordingFolder {
     fun scan(context: Context) {
         val known = TranscriptHistory.audioInUse(context)
         val before = found.associateBy { it.id to it.savedAtMs }
-        val files = runCatching { current(context)?.listFiles() }.getOrNull().orEmpty()
+        val folders = folders(context)
+        val files = (folders.flatMap { folder -> runCatching { folder.listFiles() }.getOrNull().orEmpty().toList() } +
+            indexed(context).filter { it.parentFile in folders }).distinctBy { it.path }
         found = files.filter {
             !it.name.startsWith(".") && it.extension.lowercase(Locale.ROOT) in AUDIO && it.path !in ours &&
                 it.path !in known && it.isFile && it.length() > 0 && it.canRead()

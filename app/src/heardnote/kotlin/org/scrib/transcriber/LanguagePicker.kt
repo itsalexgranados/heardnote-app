@@ -50,16 +50,21 @@ internal fun findLanguages(codes: List<String>, query: String, locale: Locale): 
 
 // An empty code stands for several languages, or for letting the model find out.
 @Composable
-internal fun LanguagePicker(chosen: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun LanguagePicker(chosen: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val locale = LocalConfiguration.current.locales[0]
+    val locales = LocalConfiguration.current.locales
+    val locale = locales[0]
     var query by rememberSaveable { mutableStateOf("") }
     val codes = remember(locale) {
         val collator = Collator.getInstance(locale)
         (LanguageCatalog.LANGUAGES.map { it.code } + ModelCatalog.PARAKEET_LANGUAGES + locale.language)
             .distinct().sortedWith { a, b -> collator.compare(languageName(a, locale), languageName(b, locale)) }
     }
-    val found = remember(codes, query) { findLanguages(codes, query, locale) }
+    // The phone's own languages come first; the search goes over all of them alike.
+    val likely = remember(locales) { List(locales.size()) { locales[it].language }.distinct() }
+    val found = remember(codes, likely, query) {
+        if (query.isBlank()) likely + (codes - likely.toSet()) else findLanguages(codes, query, locale)
+    }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().testTag("heardnote/languages"), color = cs.background) {
             Column(Modifier.safeDrawingPadding()) {
@@ -70,7 +75,7 @@ internal fun LanguagePicker(chosen: String, onDismiss: () -> Unit, onPick: (Stri
                 SearchField(query, stringResource(R.string.heardnote_language_search), onClose = onDismiss) { query = it }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
                     if (query.isBlank()) item(key = "any") {
-                        LanguageRow(stringResource(R.string.heardnote_language_any), chosen.isEmpty()) { onPick("") }
+                        LanguageRow(stringResource(R.string.heardnote_language_any), chosen?.isEmpty() == true) { onPick("") }
                     }
                     items(found, key = { it }) { code ->
                         LanguageRow(languageName(code, locale), code == chosen) { onPick(code) }

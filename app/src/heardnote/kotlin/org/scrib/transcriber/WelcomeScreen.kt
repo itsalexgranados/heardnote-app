@@ -121,8 +121,11 @@ private fun ModelStep(
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val roomy = remember { FirstModel.parakeetFits(context) }
-    // An empty code stands for several languages, or for letting the model find out.
-    var language by rememberSaveable { mutableStateOf(locale.language) }
+    // Nothing until it is picked: the phone's own language is often not the one being spoken. An
+    // empty code stands for several languages, or for letting the model find out.
+    var picked by rememberSaveable { mutableStateOf(ModelManager.language(context)) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val language = picked.orEmpty()
     var chosen by rememberSaveable(language) { mutableStateOf(FirstModel.recommend(language, roomy)) }
     var ask by rememberSaveable { mutableStateOf<FirstSteps.Connection?>(null) }
     val model = ModelCatalog.byFileName(chosen) ?: return
@@ -144,10 +147,8 @@ private fun ModelStep(
             stringResource(if (modelOnly) R.string.heardnote_model_intro else R.string.heardnote_welcome_sub),
             fontSize = 17.sp, lineHeight = 24.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)
         )
-        if (choosing) {
-            FieldLabel(R.string.heardnote_model_language)
-            LanguageField(language, locale) { language = it }
-        }
+        FieldLabel(R.string.heardnote_model_language)
+        LanguageField(picked, locale) { picking = true }
         FieldLabel(R.string.heardnote_settings_model)
         ModelField(FirstModel.choices(language, roomy), chosen, FirstModel.recommend(language, roomy), choosing) {
             chosen = it
@@ -160,13 +161,18 @@ private fun ModelStep(
             onClick = { onChoosing(true) }, modifier = Modifier.padding(top = 4.dp).testTag("heardnote/welcome/others")
         ) { Text(stringResource(R.string.heardnote_model_others), fontSize = 15.sp) }
     }) {
-        MainButton(stringResource(R.string.heardnote_model_download, size), "heardnote/welcome/download") {
+        if (picked == null) MainButton(stringResource(R.string.heardnote_language_choose), "heardnote/welcome/choose") { picking = true }
+        else MainButton(stringResource(R.string.heardnote_model_download, size), "heardnote/welcome/download") {
             val connection = FirstSteps.connection(context)
             if (connection == FirstSteps.Connection.Free) download() else ask = connection
         }
         TactileTextButton(onClick = onClose, modifier = Modifier.padding(top = 4.dp)) {
             Text(stringResource(if (modelOnly) R.string.action_cancel else R.string.heardnote_model_skip), fontSize = 15.sp)
         }
+    }
+    if (picking) LanguagePicker(picked, onDismiss = { picking = false }) {
+        picking = false
+        picked = it
     }
     ask?.let { connection ->
         val offline = connection == FirstSteps.Connection.None
@@ -200,22 +206,24 @@ private fun FieldLabel(text: Int) {
 }
 
 @Composable
-private fun LanguageField(code: String, locale: Locale, onPick: (String) -> Unit) {
+private fun LanguageField(code: String?, locale: Locale, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    var open by rememberSaveable { mutableStateOf(false) }
     Surface(
-        onClick = withTapFeedback { open = true }, color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
+        onClick = withTapFeedback(onOpen), color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().testTag("heardnote/welcome/language")
     ) {
         Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (code.isEmpty()) stringResource(R.string.heardnote_language_any) else languageName(code, locale),
-                fontSize = 17.sp, color = cs.onSurface, modifier = Modifier.weight(1f)
+                when {
+                    code == null -> stringResource(R.string.heardnote_language_choose)
+                    code.isEmpty() -> stringResource(R.string.heardnote_language_any)
+                    else -> languageName(code, locale)
+                },
+                fontSize = 17.sp, color = if (code == null) cs.onSurfaceVariant else cs.onSurface, modifier = Modifier.weight(1f)
             )
             Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(22.dp), tint = cs.onSurfaceVariant)
         }
     }
-    if (open) LanguagePicker(code, onDismiss = { open = false }) { open = false; onPick(it) }
 }
 
 // Closed it shows the model in use; open, every model that suits the language and the phone.

@@ -155,10 +155,9 @@ internal fun RecordingsTab(
                             fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 72.dp, bottom = 16.dp)
                         )
-                        // After installing again the folder has to be pointed at once more.
-                        if (query.isBlank() && history.isEmpty() && !earlier) RecordingFolderPicker { _, choose ->
+                        if (query.isBlank() && history.isEmpty() && !earlier) AudioSearch { search ->
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                TactileTextButton(onClick = choose) { Text(stringResource(R.string.heardnote_folder_existing)) }
+                                TactileTextButton(onClick = search) { Text(stringResource(R.string.heardnote_folder_existing)) }
                             }
                         }
                     }

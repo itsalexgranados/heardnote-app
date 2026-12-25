@@ -505,6 +505,13 @@ private fun SettingsTab(
                 RecordingFolderPicker { folder, choose ->
                     SettingsRow(stringResource(R.string.heardnote_folder_title), folder, tag = "heardnote/settings/folder", onClick = choose)
                 }
+                RowDivider()
+                AudioSearch { search ->
+                    SettingsRow(
+                        stringResource(R.string.heardnote_find_entry), stringResource(R.string.heardnote_find_entry_sub),
+                        tag = "heardnote/settings/find", onClick = search
+                    )
+                }
             }
             item {
                 SettingsSection(R.string.heardnote_section_app)
