@@ -69,15 +69,12 @@
     <string name="heardnote_crop">Recortar</string>
     <string name="heardnote_remove">Quitar</string>
     <string name="heardnote_edit_overview">Grabación completa</string>
-    <string name="heardnote_edit_save_title">¿Guardar los cambios?</string>
-    <string name="heardnote_edit_save_message">Una copia conserva la grabación original. Reemplazarla no se puede deshacer.</string>
-    <string name="heardnote_edit_save_import">El audio editado se guarda como una grabación nueva. El archivo importado se queda como está.</string>
     <string name="heardnote_save_copy">Guardar copia</string>
-    <string name="heardnote_replace">Reemplazar</string>
     <string name="heardnote_edit_leave_title">¿Descartar los cambios?</string>
     <string name="heardnote_edit_leave_message">La grabación se queda como estaba.</string>
     <string name="heardnote_keep_editing">Seguir editando</string>
-    <string name="heardnote_edit_inexact">Guardado. Una frase ha quedado cortada: vuelve a transcribir para que el texto coincida con el audio.</string>
+    <string name="heardnote_edit_inexact">Guardado como grabación nueva. Una frase ha quedado cortada: vuelve a transcribir para que el texto coincida con el audio.</string>
+    <string name="heardnote_edit_saved">Guardado como grabación nueva</string>
     <string name="heardnote_settings_model">Modelo de voz</string>
     <string name="heardnote_all_models">Ver todos los modelos</string>
     <string name="heardnote_all_models_sub">Catálogo completo e importar los tuyos</string>

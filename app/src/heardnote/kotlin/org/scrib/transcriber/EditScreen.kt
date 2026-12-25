@@ -75,11 +75,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Crop to a stretch of the recording or take one out, as many times as needed, listening to the
-// result. Nothing is written to the recording until it is saved.
+// result. The edited audio is always saved as another recording, and this one stays as it was.
 @Composable
 internal fun EditScreen(
     entry: TranscriptHistory.Entry,
-    audio: File,
     original: Result<PlainWave>?,
     onClose: () -> Unit,
     onSaved: (String) -> Unit
@@ -89,7 +88,7 @@ internal fun EditScreen(
     Surface(Modifier.fillMaxSize(), color = cs.surface) {
         val ready = original?.getOrNull()
         if (ready != null) {
-            Editor(entry, audio, ready, onClose, onSaved)
+            Editor(entry, ready, onClose, onSaved)
         } else {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 EditBar(onClose) {}
@@ -119,7 +118,6 @@ private fun EditBar(onClose: () -> Unit, actions: @Composable () -> Unit) {
 @Composable
 private fun Editor(
     entry: TranscriptHistory.Entry,
-    audio: File,
     original: PlainWave,
     onClose: () -> Unit,
     onSaved: (String) -> Unit
@@ -140,7 +138,6 @@ private fun Editor(
     var to by rememberSaveable(steps.size) { mutableLongStateOf(total) }
     var textView by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var askSave by rememberSaveable { mutableStateOf(false) }
     var askLeave by rememberSaveable { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(steps) {
@@ -170,18 +167,18 @@ private fun Editor(
         if (next.isEmpty()) return
         steps = ArrayList(steps).apply { add(next.flatMap { listOf(it.startMs, it.endMs) }.toLongArray()) }
     }
-    fun save(copy: Boolean) {
-        askSave = false
+    fun save() {
         saving = true
         scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching { AudioEdit.save(context, entry, original.file, kept, copy) }.getOrNull()
+                runCatching { AudioEdit.save(context, entry, original.file, kept) }.getOrNull()
             }
             saving = false
             if (saved == null) {
                 Toast.makeText(context, R.string.heardnote_audio_save_failed, Toast.LENGTH_LONG).show()
             } else {
-                if (!saved.exact) Toast.makeText(context, R.string.heardnote_edit_inexact, Toast.LENGTH_LONG).show()
+                val message = if (saved.exact) R.string.heardnote_edit_saved else R.string.heardnote_edit_inexact
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 onSaved(saved.id)
             }
         }
@@ -194,9 +191,9 @@ private fun Editor(
                 Icon(painterResource(R.drawable.ic_heardnote_undo), stringResource(R.string.heardnote_undo), Modifier.size(24.dp))
             }
             TactileTextButton(
-                onClick = { askSave = true }, enabled = steps.isNotEmpty() && current != null && !saving,
+                onClick = { save() }, enabled = steps.isNotEmpty() && current != null && !saving,
                 modifier = Modifier.testTag("heardnote/edit/save")
-            ) { Text(stringResource(R.string.action_save), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text(stringResource(R.string.heardnote_save_copy), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
         if (current == null || saving) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -286,23 +283,6 @@ private fun Editor(
             CutButton(R.drawable.ic_heardnote_delete, R.string.heardnote_remove, canCut, Modifier.weight(1f), "remove") { cut(true) }
         }
     }
-    // An imported file loses quality when it is written again, so it is never replaced.
-    val replaceable = original.file == audio
-    if (askSave) AlertDialog(
-        onDismissRequest = { askSave = false },
-        title = { Text(stringResource(R.string.heardnote_edit_save_title)) },
-        text = {
-            Text(stringResource(if (replaceable) R.string.heardnote_edit_save_message else R.string.heardnote_edit_save_import))
-        },
-        confirmButton = {
-            TactileTextButton(onClick = { save(copy = true) }) { Text(stringResource(R.string.heardnote_save_copy)) }
-        },
-        dismissButton = {
-            if (replaceable) TactileTextButton(onClick = { save(copy = false) }) {
-                Text(stringResource(R.string.heardnote_replace), color = cs.error)
-            } else TactileTextButton(onClick = { askSave = false }) { Text(stringResource(R.string.action_cancel)) }
-        }
-    )
     if (askLeave) AlertDialog(
         onDismissRequest = { askLeave = false },
         title = { Text(stringResource(R.string.heardnote_edit_leave_title)) },

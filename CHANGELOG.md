@@ -8,7 +8,8 @@
 - Helps you choose the speech model that suits your language and your phone.
 - Shows all your recordings by month, with a search over names and texts.
 - Switches between the sound waves and the transcript with one tap.
-- Edits recordings: crop them or remove any part, and the text follows.
+- Edits recordings: crop them or remove any part, and the text follows. The result
+  is saved as a copy and the original stays as it was.
 - Keeps your favorites in a folder of their own at the top of the list.
 - Shares the audio or the text, and changes the playback speed.
 - Has far fewer settings, with the full list of models one tap away.

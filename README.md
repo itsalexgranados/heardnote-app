@@ -19,7 +19,7 @@ transcription. Its own documentation is in [SCRIB.md](SCRIB.md).
 - Each recording has a player: tap a sentence to hear it, follow the text as it
   plays, or switch to the sound waves.
 - Recordings can be cropped, or have any part removed, and the text is cut to
-  match. Edits to an imported file are always saved as a new recording.
+  match. The result is always saved as a new recording.
 - The app opens on your recordings, grouped by month, with a search over names and
   texts. Favorites have their own folder at the top.
 - The settings keep only what a recorder needs. Scrib's benchmarks, live stats,

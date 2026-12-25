@@ -154,31 +154,28 @@ internal object AudioEdit {
 
     class Saved(val id: String, val exact: Boolean)
 
-    // Writes the new audio before anything that exists is changed, and only then drops the old one.
-    fun save(context: Context, entry: TranscriptHistory.Entry, source: File, kept: List<AudioRange>, copy: Boolean): Saved? {
+    // Saves the edit as another recording; the one it comes from is never touched.
+    fun save(context: Context, entry: TranscriptHistory.Entry, source: File, kept: List<AudioRange>): Saved? {
         val audio = render(source, RecordingLibrary.newPart(context), kept)
         val text = editText(entry.segments, kept)
         // A text with no timings can't follow the cut; it is kept as it was.
         val timed = entry.segments.isNotEmpty()
-        val edited = entry.copy(
-            audio = audio.name,
-            segments = text.segments,
-            text = if (timed) text.segments.paragraphs() else entry.text
-        )
-        val saved = if (copy) edited.copy(
+        val saved = entry.copy(
             id = UUID.randomUUID().toString(),
             savedAtMs = System.currentTimeMillis(),
             title = context.getString(
                 R.string.heardnote_edited_title,
                 entry.title ?: entry.fileName.removeSuffix("." + entry.audio.orEmpty().substringAfterLast('.'))
             ),
-            favorite = false
-        ) else edited
+            favorite = false,
+            audio = audio.name,
+            segments = text.segments,
+            text = if (timed) text.segments.paragraphs() else entry.text
+        )
         if (!TranscriptHistory.write(context, saved)) {
             audio.delete()
             return null
         }
-        if (!copy) RecordingLibrary.delete(context, entry.audio)
         TranscriptionRun.historyChanged()
         return Saved(saved.id, text.exact && (timed || entry.text.isBlank()))
     }

@@ -98,10 +98,10 @@ internal fun RecordingScreen(
     val wave = rememberWave(audio, wanted = !textView || editing)
     if (editing) {
         EditScreen(
-            entry, audio, wave, onClose = { editing = false },
+            entry, wave, onClose = { editing = false },
             onSaved = { id ->
                 editing = false
-                if (id != entry.id) onOpenOther(id)
+                onOpenOther(id)
             }
         )
         return

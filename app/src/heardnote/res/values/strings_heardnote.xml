@@ -69,15 +69,12 @@
     <string name="heardnote_crop">Crop</string>
     <string name="heardnote_remove">Remove</string>
     <string name="heardnote_edit_overview">Whole recording</string>
-    <string name="heardnote_edit_save_title">Save the changes?</string>
-    <string name="heardnote_edit_save_message">A copy keeps the original recording. Replacing it can\'t be undone.</string>
-    <string name="heardnote_edit_save_import">The edited audio is saved as a new recording. The imported file stays as it is.</string>
     <string name="heardnote_save_copy">Save a copy</string>
-    <string name="heardnote_replace">Replace</string>
     <string name="heardnote_edit_leave_title">Discard the changes?</string>
     <string name="heardnote_edit_leave_message">The recording stays as it was.</string>
     <string name="heardnote_keep_editing">Keep editing</string>
-    <string name="heardnote_edit_inexact">Saved. A sentence was cut in half: transcribe it again to match the text to the audio.</string>
+    <string name="heardnote_edit_inexact">Saved as a new recording. A sentence was cut in half: transcribe it again to match the text to the audio.</string>
+    <string name="heardnote_edit_saved">Saved as a new recording</string>
     <string name="heardnote_settings_model">Speech model</string>
     <string name="heardnote_all_models">See all models</string>
     <string name="heardnote_all_models_sub">Full catalogue and importing your own</string>
