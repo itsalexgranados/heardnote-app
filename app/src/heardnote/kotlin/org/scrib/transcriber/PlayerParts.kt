@@ -1,5 +1,6 @@
 package org.scrib.transcriber
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -100,21 +101,29 @@ internal fun ViewToggle(text: Boolean, onText: (Boolean) -> Unit, modifier: Modi
 
 internal class PlainWave(val file: File, val levels: FloatArray)
 
-// Imported audio has to be decoded before it can be drawn, so nothing starts until it is wanted.
+// Editing needs the audio uncompressed; drawing it only needs its levels.
 @Composable
-internal fun rememberWave(audio: File, wanted: Boolean): Result<PlainWave>? {
+internal fun rememberWave(audio: File): Result<PlainWave>? = rememberHeard(audio, true) { context, cancellation ->
+    val plain = AudioEdit.plain(context, audio, cancellation)
+    PlainWave(plain, WavSpool.levels(plain))
+}
+
+@Composable
+internal fun rememberLevels(audio: File, wanted: Boolean): Result<FloatArray>? =
+    rememberHeard(audio, wanted) { context, cancellation -> SoundLines.levels(context, audio, cancellation) }
+
+// Nothing starts until it is wanted, because the whole audio may have to be decoded.
+@Composable
+private fun <T> rememberHeard(audio: File, wanted: Boolean, listen: (Context, CancellationToken) -> T): Result<T>? {
     val context = LocalContext.current
     val cancellation = remember(audio) { CancellationToken() }
     var asked by remember(audio) { mutableStateOf(false) }
-    var wave by remember(audio) { mutableStateOf<Result<PlainWave>?>(null) }
+    var wave by remember(audio) { mutableStateOf<Result<T>?>(null) }
     DisposableEffect(cancellation) { onDispose { cancellation.cancel() } }
     LaunchedEffect(audio, wanted) { if (wanted) asked = true }
     LaunchedEffect(audio, asked) {
         if (asked && wave == null) wave = withContext(Dispatchers.IO) {
-            runCatching {
-                val plain = AudioEdit.plain(context, audio, cancellation)
-                PlainWave(plain, WavSpool.levels(plain))
-            }
+            runCatching { listen(context, cancellation) }
         }
     }
     return wave
@@ -129,7 +138,9 @@ internal fun RunningWave(
     duration: Int,
     onScrub: (Int) -> Unit,
     onScrubbed: () -> Unit,
-    selection: LongRange? = null
+    selection: LongRange? = null,
+    // How much of its space each bar takes.
+    fill: Float = 0.5f
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -165,7 +176,7 @@ internal fun RunningWave(
             val inside = selection == null || (i * WavSpool.LEVEL_MS) in selection
             drawLine(
                 if (quiet || !inside) cs.outline else cs.primary,
-                Offset(x, center.y - half), Offset(x, center.y + half), pitch * 0.5f, StrokeCap.Round
+                Offset(x, center.y - half), Offset(x, center.y + half), pitch * fill, StrokeCap.Round
             )
         }
         drawLine(
@@ -176,7 +187,7 @@ internal fun RunningWave(
 }
 
 @Composable
-internal fun WaveOrWait(wave: Result<PlainWave>?, content: @Composable (PlainWave) -> Unit) {
+internal fun <T : Any> WaveOrWait(wave: Result<T>?, content: @Composable (T) -> Unit) {
     val ready = wave?.getOrNull()
     if (ready != null) {
         content(ready)

@@ -114,7 +114,7 @@ class WavSpool(private val part: File) : MicrophoneSink {
                 it.write(header(data))
             }
             val target = finalFile(part)
-            if (!part.renameTo(target)) throw IOException("Couldn't name the recording $target")
+            if (part != target && !part.renameTo(target)) throw IOException("Couldn't name the recording $target")
             return target
         }
 

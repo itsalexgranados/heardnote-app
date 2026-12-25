@@ -183,5 +183,5 @@
     <string name="transcript_review_save_copy">Save copy</string>
     <string name="transcript_reviewed_copy_title">Reviewed: %1$s</string>
     <string name="transcribe_after_stop">Transcribe after recording</string>
-    <string name="transcribe_after_stop_sub">Record first, then recognize once you save. No text is shown during the recording.</string>
+    <string name="transcribe_after_stop_sub">Text appears once you save</string>
 </resources>

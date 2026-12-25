@@ -81,8 +81,8 @@ internal object AudioEdit {
     private const val EDIT_DIR = "edited-audio"
     private const val COPY_BYTES = 64 * 1024
 
-    // The audio as one of our own recordings: itself, or a decoded copy of an imported file. Only
-    // the last copy is kept.
+    // The audio as one of our own recordings: itself, or a decoded copy of a compressed
+    // file.
     fun plain(context: Context, audio: File, cancellation: CancellationToken): File {
         if (WavSpool.isPlain(audio)) return audio
         val folder = File(context.cacheDir, PLAIN_DIR).apply { mkdirs() }
@@ -118,6 +118,11 @@ internal object AudioEdit {
             spool.discard()
             throw e
         }
+    }
+
+    // Nobody needs the copy once the editor is closed.
+    fun clearPlain(context: Context) {
+        File(context.cacheDir, PLAIN_DIR).listFiles()?.forEach { it.delete() }
     }
 
     fun render(source: File, part: File, kept: List<AudioRange>): File {
@@ -162,7 +167,9 @@ internal object AudioEdit {
             R.string.heardnote_edited_title,
             entry.title ?: entry.fileName.removeSuffix("." + entry.audio.orEmpty().substringAfterLast('.'))
         )
-        val audio = RecordingLibrary.keep(context, render(source, RecordingLibrary.newPart(context), kept), title, now)
+        val audio = RecordingLibrary.keepRecording(
+            context, render(source, RecordingLibrary.newPart(context), kept), null, title, now
+        )
         val text = editText(entry.segments, kept)
         // A text with no timings can't follow the cut; it is kept as it was.
         val timed = entry.segments.isNotEmpty()

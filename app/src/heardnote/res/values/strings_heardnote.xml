@@ -20,7 +20,7 @@
     <string name="heardnote_seek">Playback position</string>
     <string name="heardnote_search">Search your recordings</string>
     <string name="heardnote_search_clear">Clear search</string>
-    <string name="heardnote_empty">Your recordings will show up here. Tap the microphone to make the first one.</string>
+    <string name="heardnote_empty">Your recordings will show up here. Tap Record to make the first one.</string>
     <string name="heardnote_no_matches">Nothing matches “%1$s”</string>
     <string name="heardnote_text_only">Text only</string>
     <string name="heardnote_in_progress">Transcribing…</string>
@@ -77,17 +77,10 @@
     <string name="heardnote_not_now">Not now</string>
     <string name="heardnote_recommended">Recommended</string>
     <string name="heardnote_welcome_title">Record it, then read it</string>
-    <string name="heardnote_welcome_record">Keeps every recording</string>
-    <string name="heardnote_welcome_record_sub">You can also import audio from other apps.</string>
-    <string name="heardnote_welcome_text">Turns speech into text</string>
-    <string name="heardnote_welcome_text_sub">Search what was said and tap a sentence to hear it.</string>
-    <string name="heardnote_welcome_private">Everything stays on your phone</string>
-    <string name="heardnote_welcome_private_sub">The app only goes online to download the speech model.</string>
     <string name="heardnote_model_title">Choose your speech model</string>
     <string name="heardnote_model_intro">It is what understands your voice. You download it once and it works offline.</string>
     <string name="heardnote_model_language">Language you speak most</string>
     <string name="heardnote_language_any">Several, or detect it</string>
-    <string name="heardnote_model_model">Model</string>
     <string name="heardnote_model_others">See other models</string>
     <string name="heardnote_model_size">%1$d MB</string>
     <string name="heardnote_model_later">You can change it in Settings, where the full list is.</string>
@@ -107,7 +100,7 @@
     <string name="heardnote_why_tiny">The smallest one. Makes more mistakes.</string>
     <string name="heardnote_mic_title">Let Heardnote record</string>
     <string name="heardnote_mic_message">Android will ask for the microphone, which is only used while you record.</string>
-    <string name="heardnote_folder_title">Choose recordings folder</string>
+    <string name="heardnote_folder_title">Recordings folder</string>
     <string name="heardnote_folder_private">Inside the app</string>
     <string name="heardnote_folder_existing">Already have recordings? Choose their folder</string>
     <string name="heardnote_folder_permission_title">Show the audio in this folder</string>
@@ -134,4 +127,16 @@
         <item quantity="one">Its audio and transcript will be permanently deleted from this device.</item>
         <item quantity="other">Their audio and transcripts will be permanently deleted from this device.</item>
     </plurals>
+    <string name="heardnote_today">Today</string>
+    <string name="heardnote_yesterday">Yesterday</string>
+    <string name="heardnote_filter_no_text">No text</string>
+    <string name="heardnote_favorites_empty">No favorites yet. Open a recording and tap its star.</string>
+    <string name="heardnote_no_text_empty">All your recordings have their text.</string>
+    <string name="heardnote_editor_title">Edit audio</string>
+    <string name="heardnote_welcome_sub">Everything is transcribed on your phone.</string>
+    <string name="heardnote_model_parakeet">25 languages, %1$d MB</string>
+    <string name="heardnote_section_transcription">Transcription</string>
+    <string name="heardnote_section_recordings">Recordings</string>
+    <string name="heardnote_section_app">App</string>
+    <string name="heardnote_filter_all">All</string>
 </resources>

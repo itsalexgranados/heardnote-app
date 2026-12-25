@@ -1,6 +1,8 @@
 package org.scrib.transcriber
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SoundLineTest {
@@ -10,29 +12,39 @@ class SoundLineTest {
 
     @Test
     fun soundStandsOutFromSilence() {
-        assertEquals(
-            listOf(AudioRange(2_000, 5_000), AudioRange(8_000, 10_000)),
-            soundSpans(levels(20 to 0.004f, 30 to 0.3f, 30 to 0.004f, 20 to 0.05f))
-        )
-    }
-
-    @Test
-    fun shortPausesAreJoinedAndClicksLeftOut() {
-        assertEquals(
-            listOf(AudioRange(3_000, 5_500)),
-            soundSpans(levels(10 to 0f, 1 to 0.9f, 19 to 0f, 10 to 0.2f, 5 to 0f, 10 to 0.2f, 45 to 0f))
-        )
+        val bars = soundBars(levels(20 to 0.004f, 30 to 0.3f, 30 to 0.004f, 20 to 0.05f), 10)
+        assertEquals(listOf(2, 3, 4, 8, 9), bars.indices.filter { bars[it] > 0f })
+        assertEquals(1f, bars[3], 0.001f)
+        assertTrue(bars[8] < bars[3])
     }
 
     @Test
     fun backgroundNoiseIsSilence() {
-        assertEquals(listOf(AudioRange(3_000, 4_000)), soundSpans(levels(30 to 0.012f, 10 to 0.2f, 30 to 0.012f)))
+        val bars = soundBars(levels(30 to 0.012f, 10 to 0.2f, 30 to 0.012f), 7)
+        assertEquals(listOf(3), bars.indices.filter { bars[it] > 0f })
     }
 
     @Test
     fun steadySoundIsNotSilence() {
-        assertEquals(listOf(AudioRange(0, 5_000)), soundSpans(levels(50 to 0.4f)))
-        assertEquals(emptyList<AudioRange>(), soundSpans(levels(50 to 0.003f)))
-        assertEquals(emptyList<AudioRange>(), soundSpans(FloatArray(0)))
+        assertTrue(soundBars(levels(50 to 0.4f), 10).all { it == 1f })
+        assertTrue(soundBars(levels(50 to 0.003f), 10).all { it == 0f })
+    }
+
+    @Test
+    fun shortOrEmptyRecordingsStillFillTheLine() {
+        assertEquals(SOUND_BARS, soundBars(levels(3 to 0.4f)).size)
+        assertArrayEquals(FloatArray(10), soundBars(FloatArray(0), 10), 0f)
+    }
+
+    @Test
+    fun levelsSurviveBeingKept() {
+        val levels = floatArrayOf(0f, 0.004f, 0.05f, 0.5f, 1f)
+        assertArrayEquals(levels, unpackLevels(packLevels(levels)), 0.005f)
+    }
+
+    @Test
+    fun speechMarksWhereSomebodyTalks() {
+        val bars = speechBars(listOf(TranscriptSegment(2_000, 4_000, "Hola", false)), 10_000, 10)
+        assertEquals(listOf(2, 3), bars.indices.filter { bars[it] > 0f })
     }
 }

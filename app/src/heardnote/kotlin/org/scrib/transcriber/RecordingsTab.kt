@@ -5,7 +5,11 @@ import android.media.MediaMetadataRetriever
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,12 +22,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +46,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
@@ -47,6 +57,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -56,25 +67,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// The app's front page, after Google Recorder: every recording by day, a search over names and
-// texts, and one button to record.
+internal enum class RecordingFilter(val label: Int, val empty: Int, val matches: (TranscriptHistory.Entry) -> Boolean) {
+    All(R.string.heardnote_filter_all, R.string.heardnote_empty, { true }),
+    Favorites(R.string.heardnote_favorites, R.string.heardnote_favorites_empty, { it.favorite }),
+    NoText(R.string.heardnote_filter_no_text, R.string.heardnote_no_text_empty, { it.audio != null && it.text.isBlank() })
+}
+
+// The app's front page: every recording by day, a search over names and texts, and one button to
+// record.
 @Composable
 internal fun RecordingsTab(
     history: List<TranscriptHistory.Entry>,
-    // Favorites are a view of their own, over the same recordings.
-    folderOpen: Boolean,
-    onFolder: (Boolean) -> Unit,
+    searching: Boolean,
+    onSearching: (Boolean) -> Unit,
     // A file being transcribed, and the recording whose text is still being completed.
     run: TranscribeUi?,
     finishing: RecordingUi?,
@@ -91,13 +104,10 @@ internal fun RecordingsTab(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
-    val favorites = remember(history) { history.filter { it.favorite } }
-    // Taking the last star away leaves nothing to look at in there.
-    val inFolder = folderOpen && favorites.isNotEmpty()
-    LaunchedEffect(inFolder) { onFolder(inFolder) }
-    val search = remember(history, inFolder) { RecordingSearch(if (inFolder) favorites else history) }
+    var filter by rememberSaveable { mutableStateOf(RecordingFilter.All) }
+    val search = remember(history, filter) { RecordingSearch(history.filter(filter.matches)) }
     val shown = remember(search, query) { search.find(query) }
-    val months = remember(shown) { shown.groupBy { YearMonth.from(dayOf(it.savedAtMs)) } }
+    val days = remember(shown) { shown.groupBy { dayOf(it.savedAtMs) } }
     val focus = LocalFocusManager.current
     // A recording being transcribed has to stay where its text will be written.
     val isBusy = { id: String -> run?.historyId == id || finishing?.historyId == id }
@@ -107,9 +117,13 @@ internal fun RecordingsTab(
     val selecting = picked.isNotEmpty()
     LaunchedEffect(picked.size) { if (picked.size != selection.size) onSelection(picked.map { it.id }) }
     fun toggle(id: String) = onSelection(if (id in selection) selection - id else selection + id)
-    BackHandler(query.isNotEmpty() || inFolder || selecting) {
-        if (selecting) onSelection(emptyList()) else if (query.isNotEmpty()) query = "" else onFolder(false)
+    fun closeSearch() {
+        query = ""
         focus.clearFocus()
+        onSearching(false)
+    }
+    BackHandler(searching || filter != RecordingFilter.All || selecting) {
+        if (selecting) onSelection(emptyList()) else if (searching) closeSearch() else filter = RecordingFilter.All
     }
     Column(Modifier.fillMaxSize()) {
         if (selecting) SelectionBar(
@@ -117,45 +131,44 @@ internal fun RecordingsTab(
             onSelectAll = { onSelection((selection + shown.map { it.id }.filterNot(isBusy)).distinct()) },
             onDone = { onSelection(emptyList()) }
         )
+        if (history.isNotEmpty()) {
+            if (searching && !selecting) SearchField(query, onClose = ::closeSearch) { query = it }
+            FilterChips(filter) { focus.clearFocus(); filter = it }
+        }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
                 Modifier.fillMaxSize().testTag("heardnote/recordings"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 112.dp)
+                contentPadding = PaddingValues(bottom = 96.dp)
             ) {
-                if (header != null && !inFolder) item(key = "header") { header() }
-                if (history.isNotEmpty() && !inFolder) item(key = "search") { SearchField(query) { query = it } }
-                if (inFolder) {
-                    if (!selecting) item(key = "folder") { FolderHeader { onFolder(false) } }
-                } else if (favorites.isNotEmpty() && query.isBlank()) {
-                    item(key = "folder") { FavoritesFolder(favorites.size, enabled = !selecting) { focus.clearFocus(); onFolder(true) } }
-                }
-                if (run != null && !inFolder && query.isBlank() && history.none { it.id == run.historyId }) {
+                if (header != null) item(key = "header") { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
+                if (run != null && query.isBlank() && history.none { it.id == run.historyId }) {
                     item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
                 }
                 if (shown.isEmpty() && run == null) {
                     item(key = "empty") {
                         Text(
-                            if (query.isBlank()) stringResource(R.string.heardnote_empty)
+                            if (query.isBlank()) stringResource(if (history.isEmpty()) R.string.heardnote_empty else filter.empty)
                             else stringResource(R.string.heardnote_no_matches, query.trim()),
                             fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 72.dp, bottom = 16.dp)
                         )
                         // After installing again the folder has to be pointed at once more.
-                        if (query.isBlank() && !inFolder) RecordingFolderPicker { _, choose ->
+                        if (query.isBlank() && history.isEmpty()) RecordingFolderPicker { _, choose ->
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 TactileTextButton(onClick = choose) { Text(stringResource(R.string.heardnote_folder_existing)) }
                             }
                         }
                     }
                 }
-                months.forEach { (month, entries) ->
-                    item(key = "month:$month") {
+                days.forEach { (day, entries) ->
+                    item(key = "day:$day") {
                         Text(
-                            monthLabel(month), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface,
-                            modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 12.dp)
+                            dayLabel(day), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp)
                         )
                     }
-                    items(entries, key = { it.id }) { entry ->
+                    itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = cs.outlineVariant)
                         val running = run?.takeIf { it.historyId == entry.id }
                         val completing = finishing?.historyId == entry.id
                         RecordingRow(
@@ -174,41 +187,55 @@ internal fun RecordingsTab(
                     }
                 }
             }
-            val recordLabel = stringResource(R.string.nav_record)
-            if (!inFolder && !selecting) Surface(
-                onClick = withTapFeedback { focus.clearFocus(); onRecord() }, enabled = finishing == null,
-                shape = CircleShape, color = if (finishing == null) cs.primary else cs.surfaceContainer,
-                contentColor = if (finishing == null) cs.onPrimary else cs.onSurfaceVariant, shadowElevation = 4.dp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp).size(76.dp)
-                    .testTag("heardnote/record").semantics { contentDescription = recordLabel }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_tab_mic), null, Modifier.size(34.dp))
-                }
-            }
+            if (!selecting) RecordButton(
+                enabled = finishing == null, modifier = Modifier.align(Alignment.BottomCenter)
+            ) { focus.clearFocus(); onRecord() }
         }
     }
 }
 
 @Composable
-private fun FavoritesFolder(count: Int, enabled: Boolean, onOpen: () -> Unit) {
+private fun RecordButton(enabled: Boolean, modifier: Modifier, onRecord: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        onClick = withTapFeedback(onOpen), enabled = enabled, color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("heardnote/favorites")
+        onClick = withTapFeedback(onRecord), enabled = enabled, shape = CircleShape,
+        color = if (enabled) cs.primary else cs.surfaceContainer,
+        contentColor = if (enabled) cs.onPrimary else cs.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth().background(cs.background).padding(horizontal = 16.dp, vertical = 12.dp).height(60.dp)
+            .testTag("heardnote/record")
     ) {
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_star_filled), null, Modifier.size(22.dp))
-            Spacer(Modifier.width(14.dp))
-            Text(
-                stringResource(R.string.heardnote_favorites), fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            Surface(color = cs.surface, contentColor = cs.onSurface, shape = CircleShape) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
+        ) {
+            Icon(painterResource(R.drawable.ic_tab_mic), null, Modifier.size(24.dp))
+            Text(stringResource(R.string.nav_record), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun FilterChips(chosen: RecordingFilter, onPick: (RecordingFilter) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        RecordingFilter.entries.forEach { filter ->
+            val on = filter == chosen
+            Box(
+                Modifier.heightIn(min = 48.dp).selectable(
+                    on, interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Tab,
+                    onClick = withTapFeedback { onPick(filter) }
+                ).testTag("heardnote/filter/${filter.name.lowercase()}"),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    count.toString(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(min = 26.dp).padding(horizontal = 6.dp, vertical = 3.dp)
+                    stringResource(filter.label), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                    color = if (on) cs.inverseOnSurface else cs.onSurface,
+                    modifier = Modifier.clip(CircleShape).background(if (on) cs.inverseSurface else cs.surfaceContainer)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
         }
@@ -216,27 +243,12 @@ private fun FavoritesFolder(count: Int, enabled: Boolean, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun FolderHeader(onBack: () -> Unit) {
+private fun SearchField(query: String, onClose: () -> Unit, onQuery: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        TactileIconButton(onClick = onBack) {
-            Icon(
-                painterResource(R.drawable.ic_heardnote_back), stringResource(R.string.heardnote_back_label),
-                Modifier.size(24.dp), tint = cs.onSurface
-            )
-        }
-        Text(
-            stringResource(R.string.heardnote_favorites), fontSize = 20.sp, fontWeight = FontWeight.Medium,
-            color = cs.onSurface, modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-@Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
-    val cs = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     val label = stringResource(R.string.heardnote_search)
-    Surface(color = cs.surfaceContainer, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = cs.surfaceContainer, shape = CircleShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(
             Modifier.heightIn(min = 52.dp).padding(start = 18.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -248,13 +260,14 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
                 BasicTextField(
                     query, onQuery, singleLine = true, cursorBrush = SolidColor(cs.primary),
                     textStyle = TextStyle(fontSize = 15.sp, color = cs.onSurface),
-                    modifier = Modifier.fillMaxWidth().testTag("heardnote/search")
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("heardnote/search")
                         .semantics { contentDescription = label }
                 )
             }
-            if (query.isNotEmpty()) TactileIconButton(onClick = { onQuery("") }) {
+            TactileIconButton(onClick = { if (query.isEmpty()) onClose() else onQuery("") }) {
                 Icon(
-                    painterResource(R.drawable.ic_close), stringResource(R.string.heardnote_search_clear),
+                    painterResource(R.drawable.ic_close),
+                    stringResource(if (query.isEmpty()) R.string.action_close else R.string.heardnote_search_clear),
                     Modifier.size(20.dp), tint = cs.onSurfaceVariant
                 )
             }
@@ -281,75 +294,68 @@ private fun RecordingRow(
     val length by produceState(AudioLengths.known(entry.audio), entry.audio) {
         value = withContext(Dispatchers.IO) { AudioLengths.of(context, entry.audio) }
     }
-    val excerpt = remember(entry.text, query) { if (query.isBlank()) null else searchExcerpt(entry.text, query) }
-    val locale = LocalConfiguration.current.locales[0]
-    val time = remember(entry.savedAtMs, locale) {
-        SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEdMMMjmm"), locale)
-            .format(Date(entry.savedAtMs))
+    // The start of the text, or the part that was searched for.
+    val excerpt = remember(entry.text, query) {
+        (if (query.isBlank()) null else searchExcerpt(entry.text, query))
+            ?: entry.text.take(160).replace(Regex("\\s+"), " ").trim()
     }
-    Surface(
-        color = if (selected == true) cs.secondaryContainer else cs.surfaceContainer, shape = RoundedCornerShape(24.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+    Column(
+        Modifier.fillMaxWidth()
+            .background(if (selected == true) cs.secondaryContainer else Color.Transparent)
             .semantics { if (selected != null) this.selected = selected }
-    ) {
-        Column(
-            Modifier.combinedClickable(
+            .combinedClickable(
                 onClick = onOpen,
                 onLongClick = if (busy) null else onSelect,
                 onLongClickLabel = stringResource(R.string.heardnote_select)
-            ).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 18.dp)
-        ) {
-            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (entry.favorite) Icon(
-                    painterResource(R.drawable.ic_star_filled), stringResource(R.string.heardnote_favorites),
-                    Modifier.padding(end = 6.dp).size(20.dp), tint = cs.primary
-                )
-                Text(
-                    entry.title ?: entry.fileName, fontSize = 18.sp, fontWeight = FontWeight.Medium,
-                    color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                )
-                if (busy) {
-                    TactileTextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
-                } else if (selected != null) {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Surface(
-                            shape = CircleShape, modifier = Modifier.size(26.dp),
-                            color = if (selected) cs.primary else Color.Transparent, contentColor = cs.onPrimary,
-                            border = if (selected) null else BorderStroke(2.dp, cs.outline)
-                        ) {
-                            if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.padding(4.dp))
-                        }
-                    }
-                } else if (entry.audio != null) {
-                    TactileIconButton(onClick = onPlay) {
-                        Icon(
-                            painterResource(R.drawable.ic_heardnote_play), stringResource(R.string.heardnote_play),
-                            Modifier.size(26.dp), tint = cs.primary
-                        )
-                    }
-                }
+            )
+            // The play button brings its own margin.
+            .padding(start = 20.dp, end = if (entry.audio == null) 20.dp else 8.dp, top = 14.dp, bottom = 8.dp)
+    ) {
+        Row(Modifier.padding(end = if (entry.audio == null) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                entry.title ?: entry.fileName, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (entry.favorite) Icon(
+                painterResource(R.drawable.ic_star_filled), stringResource(R.string.heardnote_favorites),
+                Modifier.padding(start = 8.dp).size(16.dp), tint = cs.primary
+            )
+            Text(
+                if (entry.audio == null) stringResource(R.string.heardnote_text_only)
+                else length?.let(::playbackClock).orEmpty(),
+                fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp)
+            )
+            if (selected != null && !busy) Surface(
+                shape = CircleShape, modifier = Modifier.padding(start = 12.dp).size(24.dp),
+                color = if (selected) cs.primary else Color.Transparent, contentColor = cs.onPrimary,
+                border = if (selected) null else BorderStroke(2.dp, cs.outline)
+            ) {
+                if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.padding(4.dp))
             }
-            Column(Modifier.padding(end = 8.dp)) {
-                Row {
-                    Text(time, fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    Text(
-                        if (entry.audio == null) stringResource(R.string.heardnote_text_only)
-                        else length?.let(::playbackClock).orEmpty(),
-                        fontSize = 13.sp, color = cs.onSurfaceVariant
-                    )
-                }
-                if (excerpt != null) Text(
-                    excerpt, fontSize = 13.sp, lineHeight = 18.sp, color = cs.onSurfaceVariant,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+        }
+        if (busy) {
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Progress(percent) }
+                TactileTextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+            }
+            return@Column
+        }
+        Text(
+            excerpt.ifEmpty { stringResource(R.string.heardnote_no_text) }, fontSize = 14.sp, lineHeight = 19.sp,
+            color = if (excerpt.isEmpty()) cs.primary else cs.onSurfaceVariant,
+            maxLines = if (query.isBlank()) 1 else 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp, end = if (entry.audio == null) 0.dp else 12.dp)
+        )
+        if (entry.audio != null) Row(
+            Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            SoundLine(entry, length ?: 0L, Modifier.weight(1f).padding(end = if (selected == null) 0.dp else 12.dp))
+            if (selected == null) TactileIconButton(onClick = onPlay) {
+                Icon(
+                    painterResource(R.drawable.ic_heardnote_play), stringResource(R.string.heardnote_play),
+                    Modifier.size(24.dp), tint = cs.primary
                 )
-                if (busy) {
-                    Progress(percent)
-                } else if (entry.audio != null) {
-                    if (entry.text.isBlank()) Text(
-                        stringResource(R.string.heardnote_no_text), fontSize = 13.sp, color = cs.primary
-                    )
-                    SoundLine(entry, length ?: 0L)
-                }
             }
         }
     }
@@ -360,7 +366,7 @@ private fun RunRow(run: TranscribeUi, onOpen: () -> Unit, onCancel: () -> Unit) 
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = withTapFeedback(onOpen), color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).testTag("heardnote/run")
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("heardnote/run")
     ) {
         Row(
             Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
@@ -403,10 +409,14 @@ private fun Progress(percent: Int) {
 private fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
 @Composable
-private fun monthLabel(month: YearMonth): String {
+private fun dayLabel(day: LocalDate): String {
     val locale = LocalConfiguration.current.locales[0]
-    val pattern = if (month.year == YearMonth.now().year) "LLLL" else "LLLL yyyy"
-    return DateTimeFormatter.ofPattern(pattern, locale).format(month).replaceFirstChar { it.titlecase(locale) }
+    val today = LocalDate.now()
+    if (day == today) return stringResource(R.string.heardnote_today)
+    if (day == today.minusDays(1)) return stringResource(R.string.heardnote_yesterday)
+    val skeleton = if (day.year == today.year) "EEEEdMMMM" else "EEEEdMMMMyyyy"
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+    return DateTimeFormatter.ofPattern(pattern, locale).format(day).replaceFirstChar { it.titlecase(locale) }
 }
 
 // Kept files never change, so each one is opened only once to learn how long it is.

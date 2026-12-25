@@ -20,7 +20,7 @@
     <string name="heardnote_seek">Posición de reproducción</string>
     <string name="heardnote_search">Buscar en tus grabaciones</string>
     <string name="heardnote_search_clear">Borrar la búsqueda</string>
-    <string name="heardnote_empty">Aquí aparecerán tus grabaciones. Toca el micrófono para hacer la primera.</string>
+    <string name="heardnote_empty">Aquí verás tus grabaciones. Toca Grabar para hacer la primera.</string>
     <string name="heardnote_no_matches">No hay resultados para «%1$s»</string>
     <string name="heardnote_text_only">Solo texto</string>
     <string name="heardnote_in_progress">Transcribiendo…</string>
@@ -77,17 +77,10 @@
     <string name="heardnote_not_now">Ahora no</string>
     <string name="heardnote_recommended">Recomendado</string>
     <string name="heardnote_welcome_title">Grábalo y luego léelo</string>
-    <string name="heardnote_welcome_record">Guarda cada grabación</string>
-    <string name="heardnote_welcome_record_sub">También puedes importar audios de otras apps.</string>
-    <string name="heardnote_welcome_text">Pasa la voz a texto</string>
-    <string name="heardnote_welcome_text_sub">Busca lo que se dijo y toca una frase para escucharla.</string>
-    <string name="heardnote_welcome_private">Todo se queda en tu teléfono</string>
-    <string name="heardnote_welcome_private_sub">La app solo se conecta para descargar el modelo de voz.</string>
     <string name="heardnote_model_title">Elige tu modelo de voz</string>
     <string name="heardnote_model_intro">Es lo que entiende tu voz. Se descarga una vez y funciona sin conexión.</string>
     <string name="heardnote_model_language">Idioma que más hablas</string>
     <string name="heardnote_language_any">Varios, o que lo detecte</string>
-    <string name="heardnote_model_model">Modelo</string>
     <string name="heardnote_model_others">Ver otros modelos</string>
     <string name="heardnote_model_size">%1$d MB</string>
     <string name="heardnote_model_later">Puedes cambiarlo en Ajustes, donde está la lista completa.</string>
@@ -107,7 +100,7 @@
     <string name="heardnote_why_tiny">El más pequeño. Comete más errores.</string>
     <string name="heardnote_mic_title">Permite que Heardnote grabe</string>
     <string name="heardnote_mic_message">Android te pedirá el micrófono, que solo se usa mientras grabas.</string>
-    <string name="heardnote_folder_title">Elegir carpeta de grabaciones</string>
+    <string name="heardnote_folder_title">Carpeta de grabaciones</string>
     <string name="heardnote_folder_private">Dentro de la app</string>
     <string name="heardnote_folder_existing">¿Ya tienes grabaciones? Elige su carpeta</string>
     <string name="heardnote_folder_permission_title">Mostrar los audios de esta carpeta</string>
@@ -134,4 +127,16 @@
         <item quantity="one">Su audio y su transcripción se eliminarán definitivamente de este dispositivo.</item>
         <item quantity="other">Sus audios y transcripciones se eliminarán definitivamente de este dispositivo.</item>
     </plurals>
+    <string name="heardnote_today">Hoy</string>
+    <string name="heardnote_yesterday">Ayer</string>
+    <string name="heardnote_filter_no_text">Sin texto</string>
+    <string name="heardnote_favorites_empty">Aún no hay favoritos. Abre una grabación y toca la estrella.</string>
+    <string name="heardnote_no_text_empty">Todas tus grabaciones tienen su texto.</string>
+    <string name="heardnote_editor_title">Editar audio</string>
+    <string name="heardnote_welcome_sub">Todo se transcribe en tu móvil.</string>
+    <string name="heardnote_model_parakeet">25 idiomas, %1$d MB</string>
+    <string name="heardnote_section_transcription">Transcripción</string>
+    <string name="heardnote_section_recordings">Grabaciones</string>
+    <string name="heardnote_section_app">Aplicación</string>
+    <string name="heardnote_filter_all">Todas</string>
 </resources>

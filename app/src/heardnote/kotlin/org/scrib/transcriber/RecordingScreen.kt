@@ -93,20 +93,17 @@ internal fun RecordingScreen(
 ) {
     var editing by rememberSaveable(entry.id) { mutableStateOf(false) }
     var textView by rememberSaveable(entry.id) { mutableStateOf(entry.text.isNotBlank()) }
-    // Shared with the editor, so that opening it doesn't prepare the same audio again.
-    val wave = rememberWave(audio, wanted = !textView || editing)
+    val context = LocalContext.current
     if (editing) {
-        EditScreen(
-            entry, wave, onClose = { editing = false },
-            onSaved = { id ->
-                editing = false
-                onOpenOther(id)
-            }
-        )
+        val leave = {
+            editing = false
+            AudioEdit.clearPlain(context)
+        }
+        EditScreen(entry, rememberWave(audio), onClose = leave, onSaved = { id -> leave(); onOpenOther(id) })
         return
     }
+    val levels = rememberLevels(audio, wanted = !textView)
     val cs = MaterialTheme.colorScheme
-    val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(audio) { RecordingPlayer(context, audio) }
     var scrubbing by remember(audio) { mutableStateOf<Int?>(null) }
@@ -185,8 +182,8 @@ internal fun RecordingScreen(
                         entry, lines, position.toLong(), player, matches, match, canTranscribe, onTranscribe
                     )
                 } else {
-                    WaveOrWait(wave) {
-                        RunningWave(it.levels, position, player.duration, scrub, scrubbed)
+                    WaveOrWait(levels) {
+                        RunningWave(it, position, player.duration, scrub, scrubbed)
                     }
                 }
             }

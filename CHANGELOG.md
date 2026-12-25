@@ -9,14 +9,15 @@
 - Lists the audio that is already in that folder.
 - Long press a recording to pick several and delete, share or add them to favorites
   together.
-- A line under each recording shows where there is sound and where there is silence.
+- Bars under each recording show where there is sound and where there is silence.
 - Never loses audio if the transcription is slow, fails or is cancelled.
 - Helps you choose the speech model that suits your language and your phone.
-- Shows all your recordings by month, with a search over names and texts.
+- Shows all your recordings by day, with a search over names and texts.
+- Saves recordings as M4A, about a quarter of the size of WAV.
 - Switches between the sound waves and the transcript with one tap.
 - Edits recordings: crop them or remove any part, and the text follows. The result
   is saved as a copy and the original stays as it was.
-- Keeps your favorites in a folder of their own at the top of the list.
+- Filters the list to your favorites or to the recordings without text.
 - Shares the audio or the text, and changes the playback speed.
 - Has far fewer settings, with the full list of models one tap away.
 - Lets you pause and resume a recording.

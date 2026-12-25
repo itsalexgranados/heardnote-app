@@ -32,6 +32,7 @@ class RecordingForegroundService : Service() {
 
     private class Take(val name: String, val model: String?) {
         lateinit var spool: WavSpool
+        var encoding: LiveEncoding? = null
         var stream: AudioStream? = null
         var capture: MicrophoneStream? = null
         var stopping = false
@@ -83,6 +84,8 @@ class RecordingForegroundService : Service() {
             )
             take = current
             current.spool = WavSpool(RecordingLibrary.newPart(this))
+            // Without it the recording is compressed when it is saved.
+            current.encoding = runCatching { LiveEncoding(current.spool, RecordingLibrary.newEncoded(this)) }.getOrNull()
             mutableState.value = RecordingUi(0, emptyList(), live = true)
             // Without a model there is still a recording to make; its text can come later.
             if (reserved && !ModelManager.transcribeAfterStop(this)) runCatching { transcribe(current) }
@@ -144,11 +147,12 @@ class RecordingForegroundService : Service() {
     // On the microphone thread, right after the last sample.
     private fun keep(current: Take) {
         if (current.discarded) {
+            current.encoding?.discard()
             current.spool.discard()
             return
         }
         val entry = runCatching {
-            val audio = RecordingLibrary.keep(this, current.spool.finish(), current.title)
+            val audio = RecordingLibrary.keepRecording(this, current.spool.finish(), current.encoding, current.title)
             TranscriptHistory.saveRecording(this, current.name, audio, System.currentTimeMillis(), current.title)
         }.getOrNull()
         current.entry = entry
@@ -289,7 +293,10 @@ class RecordingForegroundService : Service() {
             current.discarded = !keepAudio
             current.transcribed = true
             // The microphone thread keeps or deletes the file; without one it is done here.
-            current.capture?.stop() ?: runCatching { current.spool.discard() }
+            current.capture?.stop() ?: runCatching {
+                current.encoding?.discard()
+                current.spool.discard()
+            }
             current.stream?.cancel()
         }
         release()

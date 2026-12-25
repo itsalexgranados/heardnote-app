@@ -9,6 +9,7 @@ import android.widget.Toast
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 // The audio behind the history: every recording and a copy of every imported audio file. It is
 // written inside the app and moved to the folder of recordings once it is complete, so an entry
@@ -18,14 +19,21 @@ object RecordingLibrary {
 
     private const val LOG_TAG = "RecordingLibrary"
     private const val DIR = "recordings"
+    private const val TEMPORARY = ".tmp"
 
     // Shorter than this there is nothing worth recovering.
     private const val MIN_RECOVERED_MS = 500L
+
+    // Recordings on their way to the folder, which nobody else should touch meanwhile.
+    private val saving = AtomicInteger()
 
     private val worker = Executors.newSingleThreadExecutor()
 
     fun newPart(context: Context): File =
         File(dir(context), UUID.randomUUID().toString() + ".wav" + WavSpool.PART_SUFFIX)
+
+    // A compressed recording has this suffix until it is known to be complete.
+    fun newEncoded(context: Context): File = File(dir(context), UUID.randomUUID().toString() + ".m4a" + TEMPORARY)
 
     fun file(context: Context, name: String?): File? =
         name?.let { if (it.startsWith("/")) File(it) else File(dir(context), it) }?.takeIf { it.isFile }
@@ -41,6 +49,33 @@ object RecordingLibrary {
     // Hands a finished file over to the folder of recordings.
     fun keep(context: Context, file: File, title: String?, atMs: Long = System.currentTimeMillis()): String =
         RecordingFolder.keep(context, file, title, atMs)
+
+    // Hands over one of our own recordings, compressed. Only one file is left: the original goes once
+    // the compressed one is complete, and stays only if that was not possible.
+    internal fun keepRecording(
+        context: Context, wav: File, encoding: LiveEncoding?, title: String?, atMs: Long = System.currentTimeMillis()
+    ): String {
+        saving.incrementAndGet()
+        try {
+            val levels = runCatching { WavSpool.levels(wav) }.getOrNull()
+            val small = compressed(context, wav, encoding)
+            val audio = keep(context, small ?: wav, title, atMs)
+            if (small != null) wav.delete()
+            val kept = file(context, audio)
+            if (levels != null && kept != null) SoundLines.remember(context, kept, levels)
+            return audio
+        } finally {
+            saving.decrementAndGet()
+        }
+    }
+
+    private fun compressed(context: Context, wav: File, encoding: LiveEncoding? = null): File? {
+        val done = encoding?.finish(wav) ?: VoiceEncoder.compress(wav, newEncoded(context)) ?: return null
+        val target = File(done.path.removeSuffix(TEMPORARY))
+        if (done.renameTo(target)) return target
+        done.delete()
+        return null
+    }
 
     fun deleteEntries(context: Context, ids: List<String>) {
         val app = context.applicationContext
@@ -75,8 +110,16 @@ object RecordingLibrary {
             try {
                 for (entry in TranscriptHistory.insideTheApp(app)) {
                     if (RecordingForegroundService.state.value != null || TranscriptionRun.state.value?.running == true) break
-                    val inside = entry.audio ?: continue
-                    val source = file(app, inside) ?: continue
+                    var inside = entry.audio ?: continue
+                    var source = file(app, inside) ?: continue
+                    // One of ours that was never compressed, because the app was closed while recording.
+                    if (WavSpool.isPlain(source)) compressed(app, source)?.let { small ->
+                        if (TranscriptHistory.relink(app, entry.id, inside, small.name)) {
+                            source.delete()
+                            source = small
+                            inside = small.name
+                        } else small.delete()
+                    }
                     val moved = RecordingFolder.copy(
                         app, source, entry.title ?: entry.fileName.removeSuffix("." + source.extension), entry.savedAtMs
                     ) ?: break
@@ -125,8 +168,14 @@ object RecordingLibrary {
 
     // Only call this while nothing is being recorded.
     fun recover(context: Context) {
-        val left = dir(context).listFiles { file -> file.name.endsWith(WavSpool.PART_SUFFIX) }
-        left?.forEach { part ->
+        if (saving.get() > 0) return
+        AudioEdit.clearPlain(context)
+        val files = dir(context).listFiles().orEmpty()
+        files.filter { it.name.endsWith(TEMPORARY) }.forEach { it.delete() }
+        // A finished recording without an entry was left halfway to the folder.
+        val known = TranscriptHistory.audioInUse(context)
+        val left = files.filter { it.name.endsWith(WavSpool.PART_SUFFIX) || (it.extension == "wav" && it.name !in known) }
+        left.forEach { part ->
             try {
                 if (WavSpool.durationMs(part) < MIN_RECOVERED_MS) {
                     part.delete()
@@ -141,6 +190,7 @@ object RecordingLibrary {
                 Log.w(LOG_TAG, "Couldn't recover ${part.name}", e)
             }
         }
+        if (left.isNotEmpty()) refresh(context)
     }
 
     private fun dir(context: Context) = File(context.filesDir, DIR).apply { mkdirs() }

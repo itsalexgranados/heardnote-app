@@ -2,6 +2,7 @@ package org.scrib.transcriber
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -107,7 +108,7 @@ private fun EditBar(onClose: () -> Unit, actions: @Composable () -> Unit) {
             Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_close), Modifier.size(24.dp))
         }
         Text(
-            stringResource(R.string.heardnote_edit_audio), fontSize = 20.sp, fontWeight = FontWeight.Medium,
+            stringResource(R.string.heardnote_editor_title), fontSize = 20.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp)
         )
         actions()
@@ -184,15 +185,20 @@ private fun Editor(
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         EditBar(leave) {
+            if (entry.segments.isNotEmpty()) TactileIconButton(
+                onClick = { textView = !textView }, modifier = Modifier.testTag("heardnote/edit/view")
+            ) {
+                Icon(
+                    painterResource(if (textView) R.drawable.ic_tab_graphic_eq else R.drawable.ic_heardnote_text),
+                    stringResource(if (textView) R.string.heardnote_tab_audio else R.string.heardnote_tab_transcript),
+                    Modifier.size(24.dp)
+                )
+            }
             TactileIconButton(
                 onClick = { steps = ArrayList(steps.dropLast(1)) }, enabled = steps.isNotEmpty() && !saving
             ) {
                 Icon(painterResource(R.drawable.ic_heardnote_undo), stringResource(R.string.heardnote_undo), Modifier.size(24.dp))
             }
-            TactileTextButton(
-                onClick = { save() }, enabled = steps.isNotEmpty() && current != null && !saving,
-                modifier = Modifier.testTag("heardnote/edit/save")
-            ) { Text(stringResource(R.string.heardnote_save_copy), fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
         }
         if (current == null || saving) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -223,7 +229,11 @@ private fun Editor(
             scrubbing?.let(player::seek)
             scrubbing = null
         }
-        ContentPanel(Modifier.weight(1f)) {
+        // Its border is the color of the selection, which is what the buttons below act on.
+        Surface(
+            color = cs.surfaceContainer, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.5.dp, cs.primary),
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
+        ) {
             if (textView) {
                 val sentences = remember(entry.segments, kept) { editText(entry.segments, kept).segments }
                 SentencePicker(sentences, from, to, whole) { start, end ->
@@ -233,53 +243,67 @@ private fun Editor(
                     player.seek(from.toInt())
                 }
             } else {
-                RunningWave(current.levels, position, player.duration, scrub, scrubbed, from..to)
+                RunningWave(current.levels, position, player.duration, scrub, scrubbed, from..to, fill = 0.68f)
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
         ) {
             EdgeButton(R.string.heardnote_start_here, from, position < to) { from = position.toLong() }
-            if (entry.segments.isNotEmpty()) ViewToggle(textView, { textView = it })
+            Surface(
+                onClick = withTapFeedback {
+                    if (player.playing) player.pause()
+                    else player.playFrom(if (position in from until to - 100) position else from.toInt(), until = to.toInt())
+                },
+                color = cs.inverseSurface, contentColor = cs.inverseOnSurface, shape = CircleShape,
+                modifier = Modifier.size(56.dp).testTag("heardnote/edit/play")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painterResource(if (player.playing) R.drawable.ic_heardnote_pause else R.drawable.ic_heardnote_play),
+                        stringResource(if (player.playing) R.string.heardnote_pause else R.string.heardnote_play),
+                        Modifier.size(26.dp)
+                    )
+                }
+            }
             EdgeButton(R.string.heardnote_end_here, to, position > from) { to = position.toLong() }
         }
+        Text(
+            stringResource(
+                if (whole) R.string.heardnote_edit_hint else R.string.heardnote_selected,
+                tenths(to - from), tenths(total)
+            ),
+            fontSize = 14.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)
+        )
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CutButton(R.drawable.ic_heardnote_cut, R.string.heardnote_crop, canCut, Modifier.weight(1f), "crop") { cut(false) }
+            CutButton(R.drawable.ic_heardnote_delete, R.string.heardnote_remove, canCut, Modifier.weight(1f), "remove") { cut(true) }
+        }
+        Text(
+            stringResource(R.string.heardnote_edit_overview), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp)
+        )
         Overview(
             current.levels, total, position, from, to,
             onFrom = { from = it.coerceIn(0L, to - MIN_CUT_MS.coerceAtMost(to)); scrub(from.toInt()) },
             onTo = { to = it.coerceIn(minOf(from + MIN_CUT_MS, total), total); scrub(to.toInt()) },
             onSeek = { scrub(it.toInt()) }, onDone = scrubbed
         )
-        Text(
-            stringResource(
-                if (whole) R.string.heardnote_edit_hint else R.string.heardnote_selected,
-                tenths(to - from), tenths(total)
-            ),
-            fontSize = 13.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
-        )
-        Row(
-            Modifier.fillMaxWidth().height(80.dp).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        val canSave = steps.isNotEmpty()
+        Surface(
+            onClick = withTapFeedback { player.pause(); save() }, enabled = canSave, shape = CircleShape,
+            color = if (canSave) cs.primary else cs.surfaceContainer,
+            contentColor = if (canSave) cs.onPrimary else cs.onSurface.copy(alpha = 0.38f),
+            modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp).testTag("heardnote/edit/save")
         ) {
-            CutButton(R.drawable.ic_heardnote_cut, R.string.heardnote_crop, canCut, Modifier.weight(1f), "crop") { cut(false) }
-            Surface(
-                onClick = withTapFeedback {
-                    if (player.playing) player.pause()
-                    else player.playFrom(if (position in from until to - 100) position else from.toInt(), until = to.toInt())
-                },
-                color = cs.primary, contentColor = cs.onPrimary, shape = CircleShape,
-                modifier = Modifier.fillMaxHeight().width(88.dp).testTag("heardnote/edit/play")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painterResource(if (player.playing) R.drawable.ic_heardnote_pause else R.drawable.ic_heardnote_play),
-                        stringResource(if (player.playing) R.string.heardnote_pause else R.string.heardnote_play),
-                        Modifier.size(30.dp)
-                    )
-                }
+            Box(contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.heardnote_save_copy), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
-            CutButton(R.drawable.ic_heardnote_delete, R.string.heardnote_remove, canCut, Modifier.weight(1f), "remove") { cut(true) }
         }
     }
     if (askLeave) AlertDialog(
@@ -356,7 +380,7 @@ private fun Overview(
     val seek by rememberUpdatedState(onSeek)
     val done by rememberUpdatedState(onDone)
     Canvas(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(72.dp).testTag("heardnote/edit/overview")
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(56.dp).testTag("heardnote/edit/overview")
             .semantics { contentDescription = label }
             // The handles start at the very edges, where a drag would otherwise mean going back.
             .systemGestureExclusion()
@@ -398,7 +422,7 @@ private fun Overview(
             val half = (size.height * 0.42f * sqrt(level)).coerceAtLeast(1.dp.toPx())
             drawLine(
                 if (x in left..right) cs.primary else cs.outline,
-                Offset(x, center.y - half), Offset(x, center.y + half), step * 0.55f, StrokeCap.Round
+                Offset(x, center.y - half), Offset(x, center.y + half), step * 0.62f, StrokeCap.Round
             )
         }
         val cursor = xOf(position.toLong())
@@ -440,6 +464,6 @@ internal fun tenths(ms: Long): String = playbackClock(ms) +
 
 private const val MIN_CUT_MS = 100L
 private const val TICK_MS = 40L
-private const val OVERVIEW_BARS = 90
+private const val OVERVIEW_BARS = 48
 private val HANDLE_INSET = 20.dp
 private val HANDLE_REACH = 28.dp

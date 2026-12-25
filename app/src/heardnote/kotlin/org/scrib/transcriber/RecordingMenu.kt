@@ -81,7 +81,7 @@ internal fun RecordingMenu(
     val title = entry.title ?: entry.fileName
     var page by rememberSaveable(entry.id) { mutableStateOf(MenuPage.Options) }
     val saveAudio = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(if (audio?.extension == "wav") "audio/x-wav" else "audio/*")
+        ActivityResultContracts.CreateDocument(audioType(audio))
     ) { uri: Uri? ->
         if (uri == null || audio == null) onClose() else scope.launch {
             val saved = withContext(Dispatchers.IO) {
@@ -278,12 +278,18 @@ internal fun shareRecordings(context: Context, entries: List<TranscriptHistory.E
     context.startActivity(Intent.createChooser(send, null))
 }
 
+private fun audioType(audio: File?): String = when (audio?.extension) {
+    null -> "audio/*"
+    "wav" -> "audio/x-wav"
+    // Some phones would call it MP3.
+    "m4a" -> "audio/mp4"
+    else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(audio.extension) ?: "audio/*"
+}
+
 private fun shareAudio(context: Context, audio: File, title: String) {
     val name = sharedName(audio, title)
     val uri = sharedUri(context, audio, title)
-    val type = if (audio.extension == "wav") "audio/x-wav"
-    else MimeTypeMap.getSingleton().getMimeTypeFromExtension(audio.extension) ?: "audio/*"
-    val send = Intent(Intent.ACTION_SEND).setType(type)
+    val send = Intent(Intent.ACTION_SEND).setType(audioType(audio))
         .putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, title)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The chooser passes the permission on only for what is in the clip.

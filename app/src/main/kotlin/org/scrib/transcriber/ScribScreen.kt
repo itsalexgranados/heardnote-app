@@ -46,6 +46,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -171,7 +172,7 @@ internal fun ScribScreen(
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var openHistoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var playOnOpen by remember { mutableStateOf(false) }
-    var favoritesOpen by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // A run shows its progress in the list; its own dialog opens on request or once it ends.
     var showRun by rememberSaveable { mutableStateOf(false) }
@@ -222,18 +223,23 @@ internal fun ScribScreen(
 
     Column(Modifier.fillMaxSize().background(cs.background)) {
         Column(Modifier.weight(1f).statusBarsPadding()) {
-            if (tab == ScribTab.Home && (favoritesOpen || selection.isNotEmpty())) {
-                // The favorites and the selection bring their own title and way back.
+            if (tab == ScribTab.Home && selection.isNotEmpty()) {
+                // The selection brings its own title and way back.
             } else if (tab in BOTTOM_TABS) {
-                AppBar(onSettings = { openSettings(SettingsPage.Main) })
+                AppBar(
+                    onSearch = if (tab == ScribTab.Home && state.history.isNotEmpty() && !searching) {
+                        { searching = true }
+                    } else null,
+                    onSettings = { openSettings(SettingsPage.Main) }
+                )
             } else {
                 SettingsBar(stringResource(settingsPage.labelRes), onBack = goBack)
             }
             when (tab) {
                 ScribTab.Home, ScribTab.Record -> RecordingsTab(
                     history = state.history,
-                    folderOpen = favoritesOpen,
-                    onFolder = { favoritesOpen = it },
+                    searching = searching,
+                    onSearching = { searching = it },
                     run = transcription?.takeIf { it.running },
                     finishing = recording?.takeIf { it.finishing },
                     onRecord = { if (FirstSteps.canRecord(context)) onStartRecording() else explainMicrophone = true },
@@ -287,7 +293,7 @@ internal fun ScribScreen(
                 )
             }
         }
-        if (tab in BOTTOM_TABS && !(tab == ScribTab.Home && (favoritesOpen || selection.isNotEmpty()))) BottomBar(tab, BOTTOM_TABS) { tab = it }
+        if (tab in BOTTOM_TABS && !(tab == ScribTab.Home && selection.isNotEmpty())) BottomBar(tab, BOTTOM_TABS) { tab = it }
     }
 
     if (showAdd) {
@@ -482,32 +488,42 @@ private fun SettingsTab(
         if (page == SettingsPage.Main) {
             if (state.firstRun) item { NudgeCard(state, actions) }
             item {
-                ServiceCard(
-                    "◆", stringResource(R.string.heardnote_settings_transcription),
+                SettingsSection(R.string.heardnote_section_transcription)
+                SettingsRow(
+                    stringResource(R.string.heardnote_settings_transcription),
                     stringResource(R.string.heardnote_settings_transcription_sub), tag = "heardnote/settings/transcription"
                 ) { onPage(SettingsPage.Transcription) }
+                RowDivider()
+                SettingsToggle(
+                    stringResource(R.string.transcribe_after_stop), stringResource(R.string.transcribe_after_stop_sub),
+                    state.transcribeAfterStop, onToggle = onTranscribeAfterStop
+                )
             }
             item {
+                SettingsSection(R.string.heardnote_section_recordings)
                 RecordingFolderPicker { folder, choose ->
-                    ServiceCard("📁", stringResource(R.string.heardnote_folder_title), folder, tag = "heardnote/settings/folder", onClick = choose)
+                    SettingsRow(stringResource(R.string.heardnote_folder_title), folder, tag = "heardnote/settings/folder", onClick = choose)
                 }
             }
             item {
-                ToggleEntry(
-                    state.transcribeAfterStop, onTranscribeAfterStop,
-                    R.string.transcribe_after_stop, R.string.transcribe_after_stop_sub,
-                    glyph = "◉"
-                )
+                SettingsSection(R.string.heardnote_section_app)
+                AppThemeEntry()
+                RowDivider()
+                SettingsRow(stringResource(R.string.about), tag = "scrib/appbar/about", onClick = onAbout)
             }
-            item { AppThemeEntry() }
-            item { ServiceCard("ⓘ", stringResource(R.string.about), tag = "scrib/appbar/about", onClick = onAbout) }
         }
-        if (page == SettingsPage.Transcription) {
-            item {
-                ServiceCard("◆", stringResource(R.string.heardnote_settings_model), state.activeName ?: stringResource(R.string.no_active_model)) { onPage(SettingsPage.Models) }
-            }
-            item { DictionaryEntry(state.dictionaryEnabled, onOpenDictionary) }
-            item { SkipSilenceEntry(state, onSkipSilence) }
+        if (page == SettingsPage.Transcription) item {
+            SettingsRow(
+                stringResource(R.string.heardnote_settings_model), state.activeName ?: stringResource(R.string.no_active_model)
+            ) { onPage(SettingsPage.Models) }
+            RowDivider()
+            SettingsRow(
+                stringResource(R.string.dict_entry_title),
+                stringResource(if (state.dictionaryEnabled) R.string.dict_entry_on else R.string.dict_entry_sub),
+                onClick = onOpenDictionary
+            )
+            RowDivider()
+            SkipSilenceEntry(state, onSkipSilence)
         }
         if (page == SettingsPage.Models && !allModels) {
             // What the phone already has and what suits it; the full catalogue is one tap away.
@@ -515,9 +531,10 @@ private fun SettingsTab(
                 it.recommended || it.state != RowState.NotDownloaded || it.id == FirstModel.PARAKEET
             }
             items(rows, key = { "short:" + it.id }) { CompactModelRow(it, actions, onRequestDelete) }
-            item { LanguageEntry(onPickLanguage) }
             item {
-                ServiceCard("＋", stringResource(R.string.heardnote_all_models), stringResource(R.string.heardnote_all_models_sub)) { onAllModels(true) }
+                SettingsRow(stringResource(R.string.lang_entry_title), stringResource(R.string.lang_entry_sub), onClick = onPickLanguage)
+                RowDivider()
+                SettingsRow(stringResource(R.string.heardnote_all_models), stringResource(R.string.heardnote_all_models_sub)) { onAllModels(true) }
             }
             if (state.statusMsg.isNotEmpty()) item { StatusBox(state.statusMsg, state.statusError) }
         }
@@ -586,22 +603,9 @@ private fun AppThemeEntry() {
     val materialYou = LocalMaterialYouEnabled.current
     val tap = tapFeedback()
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .testTag("scrib/settings/theme")
-            .clickableRow(RoundedCornerShape(14.dp)) { expanded = true }
-    ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(stringResource(R.string.app_theme), modifier = Modifier.weight(1f))
-            Text(stringResource(selected.title), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    SettingsRow(
+        stringResource(R.string.app_theme), value = stringResource(selected.title), tag = "scrib/settings/theme"
+    ) { expanded = true }
     if (expanded) {
         AlertDialog(
             onDismissRequest = { expanded = false },
@@ -661,34 +665,60 @@ private fun SingleCardColumn(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ServiceCard(
-    glyph: String,
+private fun SettingsSection(title: Int) {
+    Text(
+        stringResource(title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun RowDivider() =
+    HorizontalDivider(Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+@Composable
+private fun SettingsRow(
     title: String,
     subtitle: String? = null,
+    value: String? = null,
     tag: String? = null,
     onClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .clickableRow(RoundedCornerShape(16.dp), onClick)
+    Row(
+        Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .clickableRow(RectangleShape, onClick).heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                Text(glyph, fontSize = 18.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                if (subtitle != null) {
-                    Text(subtitle, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, lineHeight = 16.sp)
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            Text("›", fontSize = 22.sp, color = cs.onSurfaceVariant)
-        }
+        RowText(title, subtitle, cs.onSurface, Modifier.weight(1f))
+        Text(value ?: "›", fontSize = if (value == null) 22.sp else 15.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp))
+    }
+}
+
+@Composable
+private fun SettingsToggle(
+    title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, dimmed: Boolean = false, onToggle: (Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clickableRow(RectangleShape) { if (enabled) onToggle(!checked) }
+            .heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RowText(title, subtitle, if (dimmed) cs.onSurfaceVariant else cs.onSurface, Modifier.weight(1f))
+        Spacer(Modifier.width(16.dp))
+        TactileSwitch(checked = checked, enabled = enabled, onCheckedChange = onToggle)
+    }
+}
+
+@Composable
+private fun RowText(title: String, subtitle: String?, color: Color, modifier: Modifier) {
+    Column(modifier) {
+        Text(title, fontSize = 16.sp, color = color)
+        if (subtitle != null) Text(
+            subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp)
+        )
     }
 }
 
@@ -696,8 +726,8 @@ private fun ServiceCard(
 private fun BottomBar(selected: ScribTab, tabs: List<ScribTab>, onSelect: (ScribTab) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column {
-        Surface(color = cs.surfaceContainer) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)) {
+        Surface(color = cs.background) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().height(52.dp).selectableGroup()) {
                 tabs.forEach { t ->
                     val on = t == selected
                     val select = withTapFeedback { onSelect(t) }
@@ -712,25 +742,9 @@ private fun BottomBar(selected: ScribTab, tabs: List<ScribTab>, onSelect: (Scrib
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Box(
-                            Modifier
-                                .size(width = 48.dp, height = 32.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (on) cs.primaryContainer else Color.Transparent)
-                                .clickable(onClick = select),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painterResource(t.icon),
-                                contentDescription = stringResource(t.labelRes),
-                                tint = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        Spacer(Modifier.height(3.dp))
                         Text(
                             stringResource(t.labelRes),
-                            fontSize = 10.sp, lineHeight = 11.sp,
+                            fontSize = 15.sp,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                             color = if (on) cs.primary else cs.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -743,7 +757,7 @@ private fun BottomBar(selected: ScribTab, tabs: List<ScribTab>, onSelect: (Scrib
 }
 
 @Composable
-private fun AppBar(onSettings: () -> Unit) {
+private fun AppBar(onSearch: (() -> Unit)?, onSettings: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, top = 10.dp, end = 8.dp, bottom = 12.dp),
@@ -753,6 +767,12 @@ private fun AppBar(onSettings: () -> Unit) {
         Spacer(Modifier.width(9.dp))
         Text(stringResource(R.string.app_name), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, letterSpacing = (-0.6).sp)
         Spacer(Modifier.weight(1f))
+        if (onSearch != null) TactileIconButton(onClick = onSearch, modifier = Modifier.testTag("heardnote/search/open")) {
+            Icon(
+                painterResource(R.drawable.ic_heardnote_search), stringResource(R.string.heardnote_search),
+                Modifier.size(24.dp), tint = cs.onSurfaceVariant
+            )
+        }
         TactileIconButton(onClick = onSettings, modifier = Modifier.testTag("heardnote/settings")) {
             Icon(
                 painterResource(R.drawable.ic_tab_settings), stringResource(R.string.nav_settings),
@@ -1455,119 +1475,22 @@ private fun FormatPicker(
     }
 }
 
-@Composable
-private fun LanguageEntry(onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp).clickableRow(RoundedCornerShape(16.dp), onClick)
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                Text("🌐", fontSize = 18.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.lang_entry_title), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                Text(stringResource(R.string.lang_entry_sub), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, lineHeight = 16.sp)
-            }
-            Spacer(Modifier.width(16.dp))
-            Text("›", fontSize = 22.sp, color = cs.onSurfaceVariant)
-        }
-    }
-}
-
 // Finding the speech first needs a detector of its own, so the switch downloads it once and only
 // then takes effect. Off by default: it is a second pass over the audio and a second copy of the
 // speech in memory, which a short voice message has nothing to gain from.
 @Composable
 private fun SkipSilenceEntry(state: ScribUiState, onToggle: (Boolean) -> Unit) {
-    val cs = MaterialTheme.colorScheme
     val busy = state.vadProgress >= 0
     val usable = state.vadSupported
-    Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .clickableRow(RoundedCornerShape(16.dp)) { if (!busy && usable) onToggle(!state.skipSilence) }
-    ) {
-        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                Text("🤫", fontSize = 18.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.heardnote_silence_title), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (usable) cs.onSurface else cs.onSurfaceVariant)
-                Text(
-                    when {
-                        !usable -> stringResource(R.string.heardnote_silence_unsupported)
-                        busy -> stringResource(R.string.vad_entry_downloading, state.vadProgress)
-                        else -> stringResource(R.string.heardnote_silence_sub)
-                    },
-                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, lineHeight = 16.sp
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            TactileSwitch(checked = state.skipSilence && usable, enabled = !busy && usable, onCheckedChange = { onToggle(it) })
-        }
-    }
-}
-
-@Composable
-private fun ToggleEntry(enabled: Boolean, onToggle: (Boolean) -> Unit, title: Int, subtitle: Int, glyph: String = "🎙️") {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .clickableRow(RoundedCornerShape(16.dp)) { onToggle(!enabled) }
-    ) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                Text(glyph, fontSize = 18.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(title),
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurface
-                )
-                Text(
-                    stringResource(subtitle),
-                    fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                    color = cs.onSurfaceVariant, lineHeight = 16.sp
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            TactileSwitch(checked = enabled, onCheckedChange = onToggle)
-        }
-    }
-}
-
-@Composable
-private fun DictionaryEntry(enabled: Boolean, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).clickableRow(RoundedCornerShape(16.dp), onClick)
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                Text("\uD83D\uDCDD", fontSize = 18.sp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.dict_entry_title), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                Text(
-                    stringResource(if (enabled) R.string.dict_entry_on else R.string.dict_entry_sub),
-                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = cs.onSurfaceVariant, lineHeight = 16.sp
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            Text("›", fontSize = 22.sp, color = cs.onSurfaceVariant)
-        }
-    }
+    SettingsToggle(
+        stringResource(R.string.heardnote_silence_title),
+        when {
+            !usable -> stringResource(R.string.heardnote_silence_unsupported)
+            busy -> stringResource(R.string.vad_entry_downloading, state.vadProgress)
+            else -> stringResource(R.string.heardnote_silence_sub)
+        },
+        checked = state.skipSilence && usable, enabled = !busy && usable, dimmed = !usable, onToggle = onToggle
+    )
 }
 
 @Composable

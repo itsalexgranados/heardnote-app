@@ -84,13 +84,13 @@ internal object FirstSteps {
     }
 }
 
-// Two short steps: what the app does, and the model that will turn speech into text.
+// One step: what the app does and the model that will turn speech into text.
 @Composable
 internal fun WelcomeScreen(modelOnly: Boolean, onDownload: (String) -> Unit, onClose: () -> Unit) {
-    var choosing by rememberSaveable { mutableStateOf(modelOnly) }
-    BackHandler(choosing) { if (modelOnly) onClose() else choosing = false }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    BackHandler(modelOnly || choosing) { if (choosing) choosing = false else onClose() }
     Surface(Modifier.fillMaxSize().testTag("heardnote/welcome"), color = MaterialTheme.colorScheme.background) {
-        if (choosing) ModelStep(modelOnly, onDownload, onClose) else HelloStep { choosing = true }
+        ModelStep(modelOnly, choosing, { choosing = it }, onDownload, onClose)
     }
 }
 
@@ -116,43 +116,9 @@ private fun MainButton(text: String, tag: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HelloStep(onNext: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Step(content = {
-        HeardnoteMark(64.dp)
-        Text(
-            stringResource(R.string.heardnote_welcome_title), fontSize = 32.sp, lineHeight = 38.sp,
-            fontWeight = FontWeight.Bold, color = cs.onBackground, modifier = Modifier.padding(top = 28.dp, bottom = 12.dp)
-        )
-        Promise(R.drawable.ic_tab_mic, R.string.heardnote_welcome_record, R.string.heardnote_welcome_record_sub)
-        Promise(R.drawable.ic_heardnote_text, R.string.heardnote_welcome_text, R.string.heardnote_welcome_text_sub)
-        Promise(R.drawable.ic_heardnote_phone, R.string.heardnote_welcome_private, R.string.heardnote_welcome_private_sub)
-    }) {
-        MainButton(stringResource(R.string.heardnote_continue), "heardnote/welcome/next", onNext)
-    }
-}
-
-@Composable
-private fun Promise(icon: Int, title: Int, detail: Int) {
-    val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-        Surface(color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, shape = CircleShape) {
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), null, Modifier.size(22.dp))
-            }
-        }
-        Column(Modifier.padding(start = 16.dp)) {
-            Text(stringResource(title), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = cs.onBackground)
-            Text(
-                stringResource(detail), fontSize = 15.sp, lineHeight = 21.sp, color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ModelStep(modelOnly: Boolean, onDownload: (String) -> Unit, onClose: () -> Unit) {
+private fun ModelStep(
+    modelOnly: Boolean, choosing: Boolean, onChoosing: (Boolean) -> Unit, onDownload: (String) -> Unit, onClose: () -> Unit
+) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -170,22 +136,31 @@ private fun ModelStep(modelOnly: Boolean, onDownload: (String) -> Unit, onClose:
         onDownload(chosen)
     }
     Step(content = {
+        if (!modelOnly) HeardnoteMark(64.dp)
         Text(
-            stringResource(R.string.heardnote_model_title), fontSize = 28.sp, lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold, color = cs.onBackground
+            stringResource(if (modelOnly) R.string.heardnote_model_title else R.string.heardnote_welcome_title),
+            fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, color = cs.onBackground,
+            modifier = Modifier.padding(top = if (modelOnly) 0.dp else 28.dp)
         )
         Text(
-            stringResource(R.string.heardnote_model_intro), fontSize = 16.sp, lineHeight = 23.sp,
-            color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)
+            stringResource(if (modelOnly) R.string.heardnote_model_intro else R.string.heardnote_welcome_sub),
+            fontSize = 17.sp, lineHeight = 24.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)
         )
-        FieldLabel(R.string.heardnote_model_language)
-        LanguageField(language, locale) { language = it }
-        FieldLabel(R.string.heardnote_model_model)
-        ModelField(FirstModel.choices(language, roomy), chosen, FirstModel.recommend(language, roomy)) { chosen = it }
-        Text(
+        if (choosing) {
+            FieldLabel(R.string.heardnote_model_language)
+            LanguageField(language, locale) { language = it }
+        }
+        FieldLabel(R.string.heardnote_settings_model)
+        ModelField(FirstModel.choices(language, roomy), chosen, FirstModel.recommend(language, roomy), choosing) {
+            chosen = it
+            onChoosing(false)
+        }
+        if (choosing) Text(
             stringResource(R.string.heardnote_model_later), fontSize = 14.sp, lineHeight = 20.sp,
             color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp)
-        )
+        ) else TactileTextButton(
+            onClick = { onChoosing(true) }, modifier = Modifier.padding(top = 4.dp).testTag("heardnote/welcome/others")
+        ) { Text(stringResource(R.string.heardnote_model_others), fontSize = 15.sp) }
     }) {
         MainButton(stringResource(R.string.heardnote_model_download, size), "heardnote/welcome/download") {
             val connection = FirstSteps.connection(context)
@@ -263,26 +238,17 @@ private fun LanguageField(code: String, locale: Locale, onPick: (String) -> Unit
 
 // Closed it shows the model in use; open, every model that suits the language and the phone.
 @Composable
-private fun ModelField(options: List<String>, chosen: String, recommended: String, onPick: (String) -> Unit) {
+private fun ModelField(options: List<String>, chosen: String, recommended: String, open: Boolean, onPick: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    var open by rememberSaveable { mutableStateOf(false) }
     Surface(
-        color = cs.surfaceContainer, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.5.dp, cs.primary),
+        color = cs.surfaceContainer, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.5.dp, cs.primary),
         modifier = Modifier.fillMaxWidth().animateContentSize().testTag("heardnote/welcome/model")
     ) {
         Column(if (open) Modifier.selectableGroup() else Modifier) {
-            if (!open) {
-                Surface(onClick = withTapFeedback { open = true }, color = Color.Transparent) {
-                    ModelLine(chosen, chosen == recommended) {
-                        Icon(
-                            painterResource(R.drawable.ic_chevron_down), stringResource(R.string.heardnote_model_others),
-                            Modifier.size(22.dp), tint = cs.onSurfaceVariant
-                        )
-                    }
-                }
-            } else options.forEach { option ->
-                Box(Modifier.selectable(option == chosen, role = Role.RadioButton) { onPick(option); open = false }) {
-                    ModelLine(option, option == recommended) { RadioButton(option == chosen, onClick = null) }
+            if (!open) ModelLine(chosen, chosen == recommended, brief = true) {}
+            else options.forEach { option ->
+                Box(Modifier.selectable(option == chosen, role = Role.RadioButton) { onPick(option) }) {
+                    ModelLine(option, option == recommended, brief = false) { RadioButton(option == chosen, onClick = null) }
                 }
             }
         }
@@ -290,7 +256,7 @@ private fun ModelField(options: List<String>, chosen: String, recommended: Strin
 }
 
 @Composable
-private fun ModelLine(fileName: String, recommended: Boolean, end: @Composable () -> Unit) {
+private fun ModelLine(fileName: String, recommended: Boolean, brief: Boolean, end: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val model = ModelCatalog.byFileName(fileName) ?: return
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -309,13 +275,15 @@ private fun ModelLine(fileName: String, recommended: Boolean, end: @Composable (
                     )
                 }
             }
-            Text(
+            val size = model.approxBytes / 1_000_000
+            val short = brief && fileName == FirstModel.PARAKEET
+            if (!short) Text(
                 stringResource(FirstModel.reason(fileName)), fontSize = 14.sp, lineHeight = 20.sp,
                 color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
             )
             Text(
-                stringResource(R.string.heardnote_model_size, model.approxBytes / 1_000_000), fontSize = 14.sp,
-                color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
+                stringResource(if (short) R.string.heardnote_model_parakeet else R.string.heardnote_model_size, size),
+                fontSize = 14.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
             )
         }
         Spacer(Modifier.width(12.dp))

@@ -163,5 +163,5 @@
     <string name="transcript_review_save_copy">Guardar copia</string>
     <string name="transcript_reviewed_copy_title">Revisada: %1$s</string>
     <string name="transcribe_after_stop">Transcribir después de grabar</string>
-    <string name="transcribe_after_stop_sub">Graba primero y reconoce el texto al guardar. Durante la grabación no se muestra texto.</string>
+    <string name="transcribe_after_stop_sub">El texto aparece al guardar</string>
 </resources>

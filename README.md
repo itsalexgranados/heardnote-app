@@ -24,8 +24,8 @@ transcription, and its repository documents that part.
   plays, or switch to the sound waves.
 - Recordings can be cropped, or have any part removed, and the text is cut to
   match. The result is always saved as a new recording.
-- The app opens on your recordings, grouped by month, with a search over names and
-  texts. Favorites have their own folder at the top.
+- The app opens on your recordings, grouped by day, with a search over names and
+  texts. You can show only your favorites or the ones without text yet.
 - It only does what a recorder needs. Scrib's voice keyboard, its transcription
   service for other apps, benchmarks, noise removal and floating dock are gone, and
   so are its Max and Remote versions.
@@ -37,7 +37,8 @@ transcription, and its repository documents that part.
 - The app has its own icon and colors.
 - Android's automatic cloud backup is off, so recordings stay on the phone.
 
-Recordings are uncompressed WAV files, about 115 MB per hour.
+Recordings are saved as M4A (AAC), about 30 MB per hour. Audio you import keeps its
+own format.
 
 ## Building
 
