@@ -41,6 +41,7 @@
     <string name="heardnote_preparing">Preparing the audio…</string>
     <string name="heardnote_no_wave">This audio can\'t be drawn.</string>
     <string name="heardnote_on_device">On this phone</string>
+    <string name="heardnote_unread">New transcript</string>
     <string name="heardnote_rename">Rename</string>
     <string name="heardnote_edit_title">Edit title</string>
     <string name="heardnote_edit_audio">Crop and remove</string>

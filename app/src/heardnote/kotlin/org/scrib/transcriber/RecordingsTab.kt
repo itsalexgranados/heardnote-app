@@ -326,9 +326,14 @@ private fun RecordingRow(
                 onLongClickLabel = stringResource(R.string.heardnote_select)
             )
             // The play button brings its own margin.
-            .padding(start = 20.dp, end = if (entry.audio == null) 20.dp else 8.dp, top = 14.dp, bottom = 8.dp)
+            .padding(start = 20.dp, end = if (entry.audio == null) 20.dp else 8.dp, top = 22.dp, bottom = 16.dp)
     ) {
         Row(Modifier.padding(end = if (entry.audio == null) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val unread = stringResource(R.string.heardnote_unread)
+            if (entry.unread && !busy) Box(
+                Modifier.padding(end = 10.dp).size(10.dp).clip(CircleShape).background(cs.primary)
+                    .semantics { contentDescription = unread }.testTag("heardnote/unread")
+            )
             Text(
                 entry.shownTitle, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,

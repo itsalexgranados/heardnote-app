@@ -314,25 +314,19 @@ internal fun ScribScreen(
             )
         }
     }
-    // A recording that has just ended goes straight to its own screen. Transcribing one leaves the
-    // user where they are.
+    // Nothing opens by itself: the list has it, marked until it is opened.
     LaunchedEffect(transcription?.historyId, transcription?.running, transcription?.error) {
         val done = transcription ?: return@LaunchedEffect
-        val id = done.historyId ?: return@LaunchedEffect
-        if (!done.running && done.error == null && done.batchTotal <= 1) {
-            // Whatever the user is doing by then is not interrupted; the list already has it.
-            if (done.live && openHistoryId == null && recording?.finishing != false && tab in BOTTOM_TABS) openHistoryId = id
-            onDismissTranscription()
-        }
+        if (done.historyId != null && !done.running && done.error == null && done.batchTotal <= 1) onDismissTranscription()
     }
-    val opensPlayer = transcription?.let { it.historyId != null && it.error == null && it.batchTotal <= 1 } == true
+    val inList = transcription?.let { it.historyId != null && it.error == null && it.batchTotal <= 1 } == true
     // The files of a batch are left in the list, one after the other.
     val listed = transcription?.let { !it.running && it.error == null && it.batchTotal > 1 && it.segments.isNotEmpty() } == true
     LaunchedEffect(listed, transcription?.batchIndex) {
         if (listed && transcription?.batchIndex == transcription?.batchTotal?.minus(1)) onDismissTranscription()
     }
     if (recording == null && transcription != null &&
-        (if (transcription.running) showRun else !opensPlayer && !listed)
+        (if (transcription.running) showRun else !inList && !listed)
     ) {
         transcription.let { t ->
         TranscriptionDialog(
@@ -345,6 +339,7 @@ internal fun ScribScreen(
     }
     openHistoryId?.let { id ->
         state.history.firstOrNull { it.id == id }?.let { entry ->
+            LaunchedEffect(id, entry.unread) { if (entry.unread) RecordingLibrary.markRead(context, id) }
             val audio = remember(entry.audio) { RecordingLibrary.file(context, entry.audio) }
             // An old text with no audio has nothing to play, only to read.
             var showText by rememberSaveable(id) { mutableStateOf(audio == null) }

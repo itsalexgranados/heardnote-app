@@ -105,6 +105,14 @@ object RecordingLibrary {
         }
     }
 
+    fun markRead(context: Context, id: String) {
+        val app = context.applicationContext
+        worker.execute {
+            TranscriptHistory.markRead(app, id)
+            TranscriptionRun.historyChanged()
+        }
+    }
+
     fun setFavorite(context: Context, ids: List<String>, favorite: Boolean) {
         val app = context.applicationContext
         worker.execute {

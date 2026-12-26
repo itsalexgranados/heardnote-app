@@ -280,8 +280,7 @@ class RecordingForegroundService : Service() {
                 error = error,
                 modelName = current.model,
                 segments = current.segments.toList(),
-                historyId = current.entry?.id,
-                live = true
+                historyId = current.entry?.id
             ),
             keep = text.isNotBlank()
         )

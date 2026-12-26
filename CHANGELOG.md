@@ -18,7 +18,8 @@
 - Keeps Parakeet from slipping into English when you chose another language.
 - Names recordings by their day and time, and shows names without the file extension.
 - Renames a recording from the menu of a long press.
-- Stays on the list when a transcription ends, instead of opening it.
+- Stays on the list when a recording or a transcription ends. A dot marks the new
+  transcripts until you open them.
 - Fixes a crash when transcribing several short files in a row.
 
 ## 0.1.0

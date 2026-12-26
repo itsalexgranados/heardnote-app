@@ -29,7 +29,9 @@ object TranscriptHistory {
         val audio: String? = null,
         val favorite: Boolean = false,
         // Whether it came from a file that was picked, not from recording.
-        val imported: Boolean = false
+        val imported: Boolean = false,
+        // Its text is ready and nobody has opened it since.
+        val unread: Boolean = false
     ) {
         val shownTitle: String get() = withoutExtension(title ?: fileName)
     }
@@ -70,7 +72,7 @@ object TranscriptHistory {
 
     // What an earlier installation wrote next to the audio.
     internal fun fromNote(json: String, found: Entry): Entry? = runCatching {
-        parse(JSONObject(json), found.id)?.copy(id = found.id, audio = found.audio)
+        parse(JSONObject(json), found.id)?.copy(id = found.id, audio = found.audio, unread = false)
     }.getOrNull()
 
     @Synchronized
@@ -78,7 +80,7 @@ object TranscriptHistory {
         transcript.historyId?.let { find(context, it) }?.let { recording ->
             val transcribed = recording.copy(
                 modelName = transcript.modelName, text = transcript.text, segments = transcript.segments,
-                imported = recording.imported || transcript.sourceUri != null
+                imported = recording.imported || transcript.sourceUri != null, unread = true
             )
             write(context, transcribed)
             return transcribed
@@ -92,7 +94,8 @@ object TranscriptHistory {
             text = transcript.text,
             segments = transcript.segments,
             audio = transcript.audio,
-            imported = transcript.sourceUri != null
+            imported = transcript.sourceUri != null,
+            unread = true
         )
         write(context, entry)
         return entry
@@ -141,6 +144,12 @@ object TranscriptHistory {
         write(context, entry.copy(favorite = favorite))
     }
 
+    @Synchronized
+    fun markRead(context: Context, id: String) {
+        val entry = find(context, id)?.takeIf { it.unread } ?: return
+        write(context, entry.copy(unread = false))
+    }
+
     internal fun write(context: Context, entry: Entry): Boolean {
         return try {
             val segments = JSONArray()
@@ -171,6 +180,7 @@ object TranscriptHistory {
                 .put(AUDIO, entry.audio.orEmpty())
                 .put(FAVORITE, entry.favorite)
                 .put(IMPORTED, entry.imported)
+                .put(UNREAD, entry.unread)
             dir(context).mkdirs()
             file(context, entry.id).writeText(json.toString())
             RecordingLibrary.describe(context, entry.audio, json.toString())
@@ -217,7 +227,8 @@ object TranscriptHistory {
             title = json.optString(TITLE).takeIf { it.isNotBlank() },
             audio = audio,
             favorite = json.optBoolean(FAVORITE),
-            imported = json.optBoolean(IMPORTED)
+            imported = json.optBoolean(IMPORTED),
+            unread = json.optBoolean(UNREAD)
         )
     }
 
@@ -241,4 +252,5 @@ object TranscriptHistory {
     private const val WORDS = "words"
     private const val FAVORITE = "favorite"
     private const val IMPORTED = "imported"
+    private const val UNREAD = "unread"
 }
