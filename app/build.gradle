@@ -125,6 +125,7 @@ android {
             // Everything this fork adds, apart from Scrib's own sources.
             kotlin.srcDirs += 'src/heardnote/kotlin'
             res.srcDirs += 'src/heardnote/res'
+            assets.srcDirs += 'src/heardnote/assets'
             // whisper.cpp and its JNI wrapper.
             kotlin.srcDirs += 'src/local/kotlin'
         }

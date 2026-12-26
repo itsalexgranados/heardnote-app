@@ -177,4 +177,23 @@
         <item quantity="one">%1$d model</item>
         <item quantity="other">%1$d models</item>
     </plurals>
+    <!-- About, support and licenses -->
+    <string name="heardnote_support">Support the project</string>
+    <!-- %1$s is heardnote_support_count, shown in bold. -->
+    <string name="heardnote_support_used">You\'ve made %1$s with Heardnote. If it\'s given you some value, consider donating.</string>
+    <plurals name="heardnote_support_count">
+        <item quantity="one">%1$d transcription</item>
+        <item quantity="other">%1$d transcriptions</item>
+    </plurals>
+    <string name="heardnote_support_open">Heardnote is open source because privacy only works when anyone can check the code.</string>
+    <string name="heardnote_support_few">Even a few dollars from a few people can completely change the sustainability of a project.</string>
+    <string name="heardnote_donate">Donate</string>
+    <string name="heardnote_no_browser">No browser found to open %1$s</string>
+    <string name="heardnote_made_by">Made by %1$s</string>
+    <string name="heardnote_licenses">Open source licenses</string>
+    <string name="heardnote_licenses_sub">The app, its libraries and the speech models</string>
+    <string name="heardnote_license">License</string>
+    <string name="heardnote_licenses_app">The app</string>
+    <string name="heardnote_licenses_libraries">Libraries</string>
+    <string name="heardnote_licenses_models_note">Each model is downloaded when you choose it, under its own license. Tapping one opens its page in your browser.</string>
 </resources>

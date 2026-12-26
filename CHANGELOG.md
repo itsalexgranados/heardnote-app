@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Shows the licenses of the app, of its libraries and of the speech models in Settings.
+- Says how many transcriptions you have made, with a way to support the project.
+
 ## 0.2.0
 
 - Asks which language you speak before downloading a speech model, with a search.

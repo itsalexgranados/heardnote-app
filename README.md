@@ -170,6 +170,22 @@ cd heardnote-app
 
 New code lives in `app/src/heardnote`. The rest comes from Scrib. The build applies `app/src/main/jni/transcribe/spoken-language.patch` to transcribe.cpp, so that Parakeet can be told which language to expect.
 
+## Donate
+
+**Heardnote is free and open source, because privacy only works when anyone can check the code.** If it's useful to you, you can support its development:
+
+**Monero (XMR)**
+
+```
+42W62vgtk2B5xTACMtnTYp4wRVy1bU8C7KdsKN1NATUXC5iqQN6gtZ1T7H42BKHGDqTThUc1Rp8dTAgVR1XJnpRpU5boZL9
+```
+
+**Bitcoin (BTC)**
+
+```
+bc1qdm2gkyg0fksqwtpmqx23a6zrjqwmu3vakjuctk
+```
+
 ## Based on Scrib
 
 **Heardnote is a modified version of [Scrib](https://github.com/23rd/Scrib) by 23rd, started on 25 December 2026 from Scrib 0.46.** Scrib is an offline transcription app, and Heardnote still relies on its transcription engine, its model downloads and its model catalog. Its full history is kept in this repository.
@@ -199,4 +215,4 @@ Speech runs on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp
 | Moonshine Tiny and Streaming Tiny | Useful Sensors | MIT |
 | Silero VAD | Silero Team | MIT |
 
-Links to every model and license, and the notices of the libraries, are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Links to every model and license, and the notices of the libraries, are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and in the app, in Settings → Open source licenses.

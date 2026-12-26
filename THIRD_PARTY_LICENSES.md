@@ -39,6 +39,11 @@ Two more models are left out of the normal build:
 AndroidX, Jetpack Compose, Material 3, Kotlin and the Kotlin coroutines library are under the
 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), as are the Material icons.
 
+## libc++
+
+The C++ library of the Android NDK, part of the LLVM Project, under the
+[Apache License 2.0 with LLVM Exceptions](https://llvm.org/LICENSE.txt).
+
 ## transcribe.cpp
 
 Runs the speech models. Included as a submodule, with the changes in

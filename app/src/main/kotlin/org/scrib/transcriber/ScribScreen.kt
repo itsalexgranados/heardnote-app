@@ -115,7 +115,9 @@ private val BOTTOM_TABS = listOf(ScribTab.Home, ScribTab.File)
 internal enum class SettingsPage(val labelRes: Int) {
     Main(R.string.nav_settings),
     Transcription(R.string.heardnote_settings_transcription),
-    Models(R.string.heardnote_settings_models)
+    Models(R.string.heardnote_settings_models),
+    Licenses(R.string.heardnote_licenses),
+    License(R.string.heardnote_license)
 }
 
 @Composable
@@ -208,6 +210,7 @@ internal fun ScribScreen(
     val goBack = {
         when {
             tab == ScribTab.Settings && settingsPage == SettingsPage.Models -> settingsPage = SettingsPage.Transcription
+            tab == ScribTab.Settings && settingsPage == SettingsPage.License -> settingsPage = SettingsPage.Licenses
             tab == ScribTab.Settings && settingsPage != SettingsPage.Main -> settingsPage = SettingsPage.Main
             else -> tab = ScribTab.Home
         }
@@ -438,6 +441,8 @@ private fun SettingsTab(
 ) {
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val models = rememberModelsPage()
+    var license by rememberSaveable { mutableStateOf("") }
+    val licenseParagraphs = rememberLicense(license)
     LaunchedEffect(page) { list.scrollToItem(0) }
     LazyColumn(
         Modifier.fillMaxSize(), state = list,
@@ -475,8 +480,22 @@ private fun SettingsTab(
             item {
                 SettingsSection(R.string.heardnote_section_app)
                 AppThemeEntry()
+            }
+            item {
+                SettingsSection(R.string.about)
+                SupportProject(state.history.count { it.modelName != null })
                 RowDivider()
-                SettingsRow(stringResource(R.string.about), tag = "scrib/appbar/about", onClick = onAbout)
+                SettingsRow(
+                    stringResource(R.string.app_name), stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                    tag = "scrib/appbar/about", onClick = onAbout
+                )
+                RowDivider()
+                SettingsRow(
+                    stringResource(R.string.heardnote_licenses), stringResource(R.string.heardnote_licenses_sub),
+                    tag = "heardnote/settings/licenses"
+                ) { onPage(SettingsPage.Licenses) }
+                RowDivider()
+                MadeBy()
             }
         }
         if (page == SettingsPage.Transcription) item {
@@ -494,6 +513,8 @@ private fun SettingsTab(
             RowDivider()
             SkipSilenceEntry(state, onSkipSilence)
         }
+        if (page == SettingsPage.Licenses) licensesPage { license = it; onPage(SettingsPage.License) }
+        if (page == SettingsPage.License) licenseText(licenseParagraphs)
         if (page == SettingsPage.Models) {
             modelsPage(models, state, actions, onRequestDelete) {
                 if (state.statusMsg.isNotEmpty()) StatusBox(state.statusMsg, state.statusError)
@@ -608,11 +629,11 @@ internal fun SettingsSection(title: Int) {
 }
 
 @Composable
-private fun RowDivider() =
+internal fun RowDivider() =
     HorizontalDivider(Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun SettingsRow(
+internal fun SettingsRow(
     title: String,
     subtitle: String? = null,
     value: String? = null,
@@ -1381,7 +1402,7 @@ private fun AddUrlDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 }
 
 @Composable
-private fun Modifier.clickableRow(shape: Shape, onClick: () -> Unit): Modifier =
+internal fun Modifier.clickableRow(shape: Shape, onClick: () -> Unit): Modifier =
     this.clip(shape).clickable(onClick = withTapFeedback(onClick))
 
 private fun openDictionary(context: android.content.Context) {

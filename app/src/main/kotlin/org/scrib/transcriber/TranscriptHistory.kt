@@ -77,6 +77,7 @@ object TranscriptHistory {
 
     @Synchronized
     fun save(context: Context, transcript: TranscribeUi): Entry {
+        TranscriptionCount.add(context) { kept(context).count { it.modelName != null } }
         transcript.historyId?.let { find(context, it) }?.let { recording ->
             val transcribed = recording.copy(
                 modelName = transcript.modelName, text = transcript.text, segments = transcript.segments,
