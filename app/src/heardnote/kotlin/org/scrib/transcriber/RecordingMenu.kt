@@ -78,7 +78,7 @@ internal fun RecordingMenu(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val audio = remember(entry.audio) { RecordingLibrary.file(context, entry.audio) }
-    val title = entry.title ?: entry.fileName
+    val title = entry.shownTitle
     var page by rememberSaveable(entry.id) { mutableStateOf(MenuPage.Options) }
     val saveAudio = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(audioType(audio))
@@ -260,10 +260,10 @@ private fun sharedUri(context: Context, audio: File, title: String): Uri =
 // Several at once: the audio of those that have it and the text of those that only have text.
 internal fun shareRecordings(context: Context, entries: List<TranscriptHistory.Entry>) {
     val sounds = entries.mapNotNull { entry ->
-        RecordingLibrary.file(context, entry.audio)?.let { it to (entry.title ?: entry.fileName) }
+        RecordingLibrary.file(context, entry.audio)?.let { it to entry.shownTitle }
     }
     val texts = entries.filter { RecordingLibrary.file(context, it.audio) == null && it.text.isNotBlank() }
-        .joinToString("\n\n") { "${it.title ?: it.fileName}\n${it.text}" }
+        .joinToString("\n\n") { "${it.shownTitle}\n${it.text}" }
     if (sounds.isEmpty()) {
         if (texts.isNotEmpty()) shareText(context, texts, entries.singleOrNull()?.title.orEmpty())
         return

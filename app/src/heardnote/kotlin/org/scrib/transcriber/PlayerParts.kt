@@ -103,27 +103,40 @@ internal class PlainWave(val file: File, val levels: FloatArray)
 
 // Editing needs the audio uncompressed; drawing it only needs its levels.
 @Composable
-internal fun rememberWave(audio: File): Result<PlainWave>? = rememberHeard(audio, true) { context, cancellation ->
-    val plain = AudioEdit.plain(context, audio, cancellation)
-    PlainWave(plain, WavSpool.levels(plain))
-}
-
-@Composable
-internal fun rememberLevels(audio: File, wanted: Boolean): Result<FloatArray>? =
-    rememberHeard(audio, wanted) { context, cancellation -> SoundLines.levels(context, audio, cancellation) }
-
-// Nothing starts until it is wanted, because the whole audio may have to be decoded.
-@Composable
-private fun <T> rememberHeard(audio: File, wanted: Boolean, listen: (Context, CancellationToken) -> T): Result<T>? {
+internal fun rememberWave(audio: File): Result<PlainWave>? {
     val context = LocalContext.current
     val cancellation = remember(audio) { CancellationToken() }
+    var wave by remember(audio) { mutableStateOf<Result<PlainWave>?>(null) }
+    DisposableEffect(cancellation) { onDispose { cancellation.cancel() } }
+    LaunchedEffect(audio) {
+        if (wave == null) wave = withContext(Dispatchers.IO) {
+            runCatching {
+                val plain = AudioEdit.plain(context, audio, cancellation)
+                PlainWave(plain, WavSpool.levels(plain))
+            }
+        }
+    }
+    return wave
+}
+
+// The wave can be drawn from the start, and fills in from the position on.
+@Composable
+internal fun rememberLevels(audio: File, length: Int, position: Int, wanted: Boolean): Result<HeardWave>? {
+    val context = LocalContext.current
+    val now by rememberUpdatedState(position)
+    val cancellation = remember(audio) { CancellationToken() }
     var asked by remember(audio) { mutableStateOf(false) }
-    var wave by remember(audio) { mutableStateOf<Result<T>?>(null) }
+    var wave by remember(audio) { mutableStateOf<Result<HeardWave>?>(null) }
     DisposableEffect(cancellation) { onDispose { cancellation.cancel() } }
     LaunchedEffect(audio, wanted) { if (wanted) asked = true }
     LaunchedEffect(audio, asked) {
-        if (asked && wave == null) wave = withContext(Dispatchers.IO) {
-            runCatching { listen(context, cancellation) }
+        if (asked && wave == null) withContext(Dispatchers.IO) {
+            val begun = runCatching { SoundLines.begin(context, audio, length.toLong()) }
+            wave = begun
+            val heard = begun.getOrNull() ?: return@withContext
+            runCatching { SoundLines.complete(context, audio, heard, cancellation) { now } }.onFailure {
+                if (!cancellation.isCancelled && heard.levels.all { level -> level < 0f }) wave = Result.failure(it)
+            }
         }
     }
     return wave
@@ -133,7 +146,7 @@ private fun <T> rememberHeard(audio: File, wanted: Boolean, listen: (Context, Ca
 // moves through the recording.
 @Composable
 internal fun RunningWave(
-    levels: FloatArray,
+    wave: HeardWave,
     position: Int,
     duration: Int,
     onScrub: (Int) -> Unit,
@@ -157,6 +170,9 @@ internal fun RunningWave(
             onDragStarted = { dragged = now.toFloat() }, onDragStopped = { onScrubbed() }
         )
     ) {
+        // Read here so that what arrives is drawn.
+        wave.heard
+        val levels = wave.levels
         val pitch = BAR_PITCH.toPx()
         val tallest = minOf(size.height * 0.4f, 110.dp.toPx())
         fun xOf(ms: Float) = center.x + (ms - position) / WavSpool.LEVEL_MS * pitch
@@ -169,13 +185,14 @@ internal fun RunningWave(
         val middle = (position / WavSpool.LEVEL_MS).toInt()
         for (i in maxOf(0, middle - reach)..minOf(levels.size - 1, middle + reach)) {
             // The square root lets ordinary speech fill the panel, not only the loudest moments.
-            val height = sqrt(levels[i]) * tallest
+            val known = levels[i] >= 0f
+            val height = sqrt(if (known) levels[i] else wave.guess(i)) * tallest
             val quiet = height < 4.dp.toPx()
             val half = if (quiet) 2.dp.toPx() else height
             val x = xOf((i + 0.5f) * WavSpool.LEVEL_MS)
             val inside = selection == null || (i * WavSpool.LEVEL_MS) in selection
             drawLine(
-                if (quiet || !inside) cs.outline else cs.primary,
+                if (!known) cs.outline.copy(alpha = 0.5f) else if (quiet || !inside) cs.outline else cs.primary,
                 Offset(x, center.y - half), Offset(x, center.y + half), pitch * fill, StrokeCap.Round
             )
         }

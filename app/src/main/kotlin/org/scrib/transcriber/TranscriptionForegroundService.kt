@@ -74,7 +74,7 @@ class TranscriptionForegroundService : Service() {
         )
         val percent = state?.percent ?: -1
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle(state?.fileName ?: getString(R.string.notif_transcribing))
+            .setContentTitle(state?.fileName?.let(::withoutExtension) ?: getString(R.string.notif_transcribing))
             .setContentText(progressLine(state))
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentIntent(open)

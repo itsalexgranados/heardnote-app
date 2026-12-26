@@ -30,7 +30,7 @@
     <string name="notif_channel_transcription">Transcripción</string>
     <string name="notif_transcribing">Transcribiendo</string>
     <string name="recording">Grabando</string>
-    <string name="record_name">Grabación %1$s</string>
+    <string name="record_name">%1$s a las %2$s</string>
     <string name="record_denied">Se necesita acceso al micrófono para grabar.</string>
     <string name="record_failed">No se pudo iniciar la grabación. Puede que otra app esté usando el micrófono.</string>
     <string name="vad_entry_downloading">Descargando el detector de voz… %1$d%%</string>

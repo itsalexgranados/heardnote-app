@@ -46,7 +46,7 @@ class RecordingFolderTest {
 
     @Test
     fun aTitleBecomesAFileName() {
-        assertEquals("Reunión 10 30 lunes", safeName(" Reunión 10:30 / lunes. "))
+        assertEquals("Reunión 10-30 lunes", safeName(" Reunión 10:30 / lunes. "))
         assertEquals("a b", safeName("a\nb"))
         assertEquals("etc", safeName("../etc"))
         assertNull(safeName(" ... "))

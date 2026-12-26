@@ -399,6 +399,8 @@ internal fun folderPath(documentId: String, primary: File): File? {
 }
 
 internal fun safeName(title: String?): String? = title
+    // The time in a name.
+    ?.replace(Regex("(?<=\\d):(?=\\d)"), "-")
     ?.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ")?.replace(Regex("\\s+"), " ")
     ?.trimStart('.', ' ')?.take(80)?.trimEnd('.', ' ')?.takeIf { it.isNotBlank() }
 

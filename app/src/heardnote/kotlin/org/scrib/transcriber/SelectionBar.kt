@@ -36,6 +36,7 @@ internal fun SelectionBar(selected: List<TranscriptHistory.Entry>, onSelectAll: 
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     val starred = selected.all { it.favorite }
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, end = 8.dp, bottom = 12.dp),
@@ -66,6 +67,7 @@ internal fun SelectionBar(selected: List<TranscriptHistory.Entry>, onSelectAll: 
                     leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp)) },
                     onClick = withTapFeedback { menu = false; onClick() }
                 )
+                if (selected.size == 1) Item(R.drawable.ic_edit, R.string.heardnote_rename) { renaming = true }
                 Item(R.drawable.ic_heardnote_delete, R.string.action_delete) { confirm = true }
                 Item(R.drawable.ic_check, R.string.heardnote_select_all, onSelectAll)
                 Item(R.drawable.ic_action_share, R.string.action_share) {
@@ -81,6 +83,12 @@ internal fun SelectionBar(selected: List<TranscriptHistory.Entry>, onSelectAll: 
                 }
             }
         }
+    }
+    val single = selected.singleOrNull()
+    if (renaming && single != null) RenameDialog(single.shownTitle, onDismiss = { renaming = false }) {
+        renaming = false
+        RecordingLibrary.rename(context, single.id, it)
+        onDone()
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },

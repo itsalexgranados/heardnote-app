@@ -72,7 +72,7 @@ object TranscriptionRun {
     fun startRecording(context: Context, entry: TranscriptHistory.Entry): Boolean {
         val audio = RecordingLibrary.file(context, entry.audio) ?: return false
         return startInternal(
-            context, Uri.fromFile(audio), entry.title ?: entry.fileName, source = null, onFinished = {},
+            context, Uri.fromFile(audio), entry.shownTitle, source = null, onFinished = {},
             persistTranscript = true, historyId = entry.id
         )
     }
@@ -211,7 +211,7 @@ object TranscriptionRun {
                         val published = synchronized(this@TranscriptionRun) {
                             !cancellation.isCancelled && _state.updateAndGet { current ->
                                 current?.let {
-                                    // With its audio kept, an import opens in the player like a recording.
+                                    // With its audio kept, it is in the list.
                                     completed.copy(format = it.format, historyId = saved?.takeIf { s -> s.audio != null }?.id)
                                 }
                             } != null

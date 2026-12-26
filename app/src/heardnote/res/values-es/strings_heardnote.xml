@@ -41,6 +41,7 @@
     <string name="heardnote_preparing">Preparando el audio…</string>
     <string name="heardnote_no_wave">No se pueden dibujar las ondas de este audio.</string>
     <string name="heardnote_on_device">En este teléfono</string>
+    <string name="heardnote_rename">Cambiar nombre</string>
     <string name="heardnote_edit_title">Editar título</string>
     <string name="heardnote_edit_audio">Recortar y quitar</string>
     <string name="heardnote_search_text">Buscar en la transcripción</string>

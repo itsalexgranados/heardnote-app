@@ -330,7 +330,7 @@ private fun RecordingRow(
     ) {
         Row(Modifier.padding(end = if (entry.audio == null) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                entry.title ?: entry.fileName, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                entry.shownTitle, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
@@ -396,7 +396,7 @@ private fun RunRow(run: TranscribeUi, onOpen: () -> Unit, onCancel: () -> Unit) 
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    run.fileName, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = cs.onSurface,
+                    withoutExtension(run.fileName), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = cs.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (run.batchTotal > 1) Text(

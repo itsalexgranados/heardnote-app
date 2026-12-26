@@ -165,7 +165,7 @@ internal object AudioEdit {
         val now = System.currentTimeMillis()
         val title = context.getString(
             R.string.heardnote_edited_title,
-            entry.title ?: entry.fileName.removeSuffix("." + entry.audio.orEmpty().substringAfterLast('.'))
+            entry.shownTitle
         )
         val audio = RecordingLibrary.keepRecording(
             context, render(source, RecordingLibrary.newPart(context), kept), null, title, now, !entry.isRecording

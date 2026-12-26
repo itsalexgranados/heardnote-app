@@ -19,9 +19,9 @@ import org.opentranscribe.api.ErrorType
 import org.opentranscribe.api.ITranscriptionCallback
 import org.opentranscribe.api.StreamRequest
 import org.opentranscribe.api.TranscriptionError
+import android.text.format.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 // The service owns the take, not the activity. Only the in-app Record button can start it.
 class RecordingForegroundService : Service() {
@@ -79,7 +79,7 @@ class RecordingForegroundService : Service() {
             // While the model is busy with a file there is no text during the take, only audio.
             reserved = TranscriptionRun.reserveLiveRecording()
             val current = Take(
-                getString(R.string.record_name, SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.ROOT).format(Date())),
+                newName(),
                 ModelManager.activeDisplayName(this)
             )
             take = current
@@ -125,6 +125,14 @@ class RecordingForegroundService : Service() {
         Thread({ reader.use { feed(current, it, stream) } }, "heardnote-feed").start()
     }
 
+    // The day and the time, the way the phone writes them.
+    private fun newName(): String {
+        val locale = resources.configuration.locales[0]
+        val day = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale).format(Date())
+        val time = DateFormat.getTimeFormat(this).format(Date()).replace('\u202f', ' ')
+        return getString(R.string.record_name, day, time)
+    }
+
     // The model reads the recording at its own pace, however far behind the microphone it falls.
     private fun feed(current: Take, reader: WavSpool.Reader, stream: AudioStream) {
         val buffer = ByteArray(FEED_BYTES)
@@ -152,7 +160,7 @@ class RecordingForegroundService : Service() {
             return
         }
         val entry = runCatching {
-            val audio = RecordingLibrary.keepRecording(this, current.spool.finish(), current.encoding, current.title)
+            val audio = RecordingLibrary.keepRecording(this, current.spool.finish(), current.encoding, current.title ?: current.name)
             TranscriptHistory.saveRecording(this, current.name, audio, System.currentTimeMillis(), current.title)
         }.getOrNull()
         current.entry = entry
@@ -272,7 +280,8 @@ class RecordingForegroundService : Service() {
                 error = error,
                 modelName = current.model,
                 segments = current.segments.toList(),
-                historyId = current.entry?.id
+                historyId = current.entry?.id,
+                live = true
             ),
             keep = text.isNotBlank()
         )

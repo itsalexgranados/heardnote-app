@@ -314,13 +314,14 @@ internal fun ScribScreen(
             )
         }
     }
-    // A recording goes straight to its own screen once its text is ready.
+    // A recording that has just ended goes straight to its own screen. Transcribing one leaves the
+    // user where they are.
     LaunchedEffect(transcription?.historyId, transcription?.running, transcription?.error) {
         val done = transcription ?: return@LaunchedEffect
         val id = done.historyId ?: return@LaunchedEffect
         if (!done.running && done.error == null && done.batchTotal <= 1) {
             // Whatever the user is doing by then is not interrupted; the list already has it.
-            if (openHistoryId == null && recording?.finishing != false && tab in BOTTOM_TABS) openHistoryId = id
+            if (done.live && openHistoryId == null && recording?.finishing != false && tab in BOTTOM_TABS) openHistoryId = id
             onDismissTranscription()
         }
     }
@@ -1206,7 +1207,7 @@ private fun HistoryEntryDialog(
     val context = LocalContext.current
     // A custom title stands in for the file name everywhere the transcript is named: the dialog
     // header and the names offered to Share/Save.
-    val displayName = entry.title ?: entry.fileName
+    val displayName = entry.shownTitle
     var reviewing by remember(entry.id) { mutableStateOf(false) }
     if (reviewing) {
         TranscriptReviewDialog(

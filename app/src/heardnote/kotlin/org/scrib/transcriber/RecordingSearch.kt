@@ -17,7 +17,7 @@ internal fun foldForSearch(text: String): String {
 // The recordings with their searchable text prepared once, not on every key press.
 internal class RecordingSearch(private val entries: List<TranscriptHistory.Entry>) {
     private val folded by lazy {
-        entries.map { foldForSearch(it.title ?: it.fileName) to foldForSearch(it.text) }
+        entries.map { foldForSearch(it.shownTitle) to foldForSearch(it.text) }
     }
 
     // Every word has to appear, in the name or in the text, in any order.

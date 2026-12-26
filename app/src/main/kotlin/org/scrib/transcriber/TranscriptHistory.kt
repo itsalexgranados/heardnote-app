@@ -6,6 +6,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+private val MEDIA = setOf(
+    "wav", "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "amr", "3gp", "mka", "wma", "aiff",
+    "mp4", "m4v", "mov", "mkv", "webm", "avi"
+)
+
+// A name as it is shown: what kind of file it is says nothing to whoever reads the list.
+fun withoutExtension(name: String): String =
+    if (name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in MEDIA) name.substringBeforeLast('.').ifBlank { name } else name
+
 object TranscriptHistory {
 
     data class Entry(
@@ -21,7 +30,9 @@ object TranscriptHistory {
         val favorite: Boolean = false,
         // Whether it came from a file that was picked, not from recording.
         val imported: Boolean = false
-    )
+    ) {
+        val shownTitle: String get() = withoutExtension(title ?: fileName)
+    }
 
     // A recording is kept before it is transcribed; its text joins the same entry later.
     fun saveRecording(context: Context, name: String, audio: String, recordedAtMs: Long, title: String? = null): Entry {

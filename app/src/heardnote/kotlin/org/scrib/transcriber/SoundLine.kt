@@ -19,10 +19,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.io.File
-import java.nio.ByteOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
@@ -76,13 +74,17 @@ internal object SoundLines {
     fun known(audio: String?): FloatArray? = audio?.let(lines::get)
 
     // Null when the audio can't be listened to.
-    suspend fun of(context: Context, audio: String, length: Long, cancellation: CancellationToken): FloatArray? =
+    // Meanwhile it tells the bars it has so far.
+    suspend fun of(
+        context: Context, audio: String, length: Long, cancellation: CancellationToken, onBars: (FloatArray) -> Unit
+    ): FloatArray? =
         withContext(Dispatchers.IO) {
             turn.withPermit {
                 known(audio) ?: runCatching {
                     RecordingLibrary.file(context, audio)?.let { file ->
-                        val levels = kept(store(context, file)) ?: sampled(context, file, length, cancellation)
-                            ?: if (length > LONGEST_DECODED_MS) null else levels(context, file, cancellation)
+                        val levels = kept(store(context, file)) ?: sampled(context, file, length, cancellation, onBars)
+                            ?: if (length > LONGEST_DECODED_MS) null
+                            else begin(context, file, length).also { complete(context, file, it, cancellation) { 0 } }.levels
                         levels?.let { soundBars(it) }
                     }
                 }.getOrNull()?.also { lines[audio] = it }
@@ -90,11 +92,17 @@ internal object SoundLines {
         }
 
     // Null for the audio that is heard whole: what is short or not compressed takes no time.
-    private fun sampled(context: Context, file: File, length: Long, cancellation: CancellationToken): FloatArray? {
+    private fun sampled(
+        context: Context, file: File, length: Long, cancellation: CancellationToken, onBars: (FloatArray) -> Unit
+    ): FloatArray? {
         if (length < SAMPLED_FROM_MS || WavSpool.isPlain(file)) return null
-        val store = store(context, file).let { File(it.path + "-bars") }
+        val store = roughStore(context, file)
         return kept(store) ?: try {
-            SoundSampler.levels(file, length, cancellation).also { levels -> runCatching { store.writeBytes(packLevels(levels)) } }
+            SoundSampler.levels(file, length, cancellation) { levels, heard ->
+                // The first bars alone say little about how loud the recording gets.
+                val bars = heard / SoundSampler.A_BAR
+                if (bars >= 4) onBars(soundBars(levels.copyOf(heard), bars))
+            }.also { levels -> runCatching { store.writeBytes(packLevels(levels)) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -102,11 +110,20 @@ internal object SoundLines {
         }
     }
 
-    fun levels(context: Context, file: File, cancellation: CancellationToken): FloatArray {
-        kept(store(context, file))?.let { return it }
-        val levels = if (WavSpool.isPlain(file)) WavSpool.levels(file) else decodedLevels(context, file, cancellation)
-        remember(context, file, levels)
-        return levels
+    private fun roughStore(context: Context, file: File) = File(store(context, file).path + "-bars")
+
+    // What can be drawn at once: everything, if it is known, or else what the list found out.
+    fun begin(context: Context, file: File, length: Long): HeardWave {
+        kept(store(context, file))?.let { return HeardWave(it) }
+        if (WavSpool.isPlain(file)) return HeardWave(WavSpool.levels(file)).also { remember(context, file, it.levels) }
+        require(length > 0) { "Nothing to listen to" }
+        return HeardWave(FloatArray((length / WavSpool.LEVEL_MS).toInt() + 1) { -1f }, kept(roughStore(context, file)))
+    }
+
+    fun complete(context: Context, file: File, wave: HeardWave, cancellation: CancellationToken, position: () -> Int) {
+        if (wave.levels.none { it < 0f }) return
+        SoundReader.read(file, wave, cancellation, position)
+        remember(context, file, wave.levels)
     }
 
     // One byte each; the square root leaves more of them for quiet sounds.
@@ -127,21 +144,6 @@ internal object SoundLines {
             File(context.cacheDir, DIR).apply { mkdirs() }, UUID.nameUUIDFromBytes(version.toByteArray()).toString()
         )
     }
-
-    private fun decodedLevels(context: Context, file: File, cancellation: CancellationToken): FloatArray =
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            decodeWhole(pfd, cancellation, context.cacheDir).use { decoded ->
-                val samples = decoded.samples.duplicate().order(ByteOrder.nativeOrder())
-                samples.position(0)
-                val floats = samples.asFloatBuffer()
-                val each = (16 * WavSpool.LEVEL_MS).toInt()
-                FloatArray(decoded.sampleCount / each) { bar ->
-                    var peak = 0f
-                    for (i in bar * each until (bar + 1) * each) peak = maxOf(peak, abs(floats.get(i)))
-                    peak
-                }
-            }
-        }
 }
 
 // The decoder gives back what it had when it is cancelled, which would pass for the whole audio.
@@ -169,19 +171,19 @@ internal fun SoundLine(entry: TranscriptHistory.Entry, length: Long, modifier: M
     DisposableEffect(cancellation) { onDispose { cancellation.cancel() } }
     LaunchedEffect(audio, length > 0) {
         if (bars == null && length > 0) {
-            bars = SoundLines.of(context, audio, length, cancellation) ?: speechBars(entry.segments, length)
+            bars = SoundLines.of(context, audio, length, cancellation) { bars = it } ?: speechBars(entry.segments, length)
         }
     }
     Canvas(modifier.fillMaxWidth().height(26.dp)) {
         val pitch = size.width / SOUND_BARS
         val thick = pitch * 0.62f
+        val known = bars ?: FloatArray(0)
         // Not known yet, which must not look like silence.
-        if (bars == null) {
-            drawLine(cs.outlineVariant, Offset(pitch / 2, center.y), Offset(size.width - pitch / 2, center.y), 1.dp.toPx())
-            return@Canvas
-        }
-        for (i in 0 until SOUND_BARS) {
-            val level = bars?.getOrNull(i) ?: 0f
+        if (known.size < SOUND_BARS) drawLine(
+            cs.outlineVariant, Offset(pitch * (known.size + 0.5f), center.y), Offset(size.width - pitch / 2, center.y), 1.dp.toPx()
+        )
+        for (i in known.indices) {
+            val level = known[i]
             val x = pitch * (i + 0.5f)
             val half = (size.height - thick) / 2 * level
             drawLine(

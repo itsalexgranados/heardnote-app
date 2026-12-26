@@ -79,6 +79,8 @@ data class TranscribeUi(
     val batchTotal: Int = 0,
     // The stretch of the file this run covers, or null for the whole recording.
     val range: AudioRange? = null,
+    // Whether it comes from a recording that has just ended.
+    val live: Boolean = false,
     val startedAtElapsedMs: Long? = null,
     val audioPrepared: Boolean = false,
     // The history entry this run fills in, when the audio was already kept there.

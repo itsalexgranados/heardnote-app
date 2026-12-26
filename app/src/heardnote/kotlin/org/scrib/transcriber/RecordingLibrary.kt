@@ -97,6 +97,14 @@ object RecordingLibrary {
         }
     }
 
+    fun rename(context: Context, id: String, title: String) {
+        val app = context.applicationContext
+        worker.execute {
+            TranscriptHistory.rename(app, id, title)
+            TranscriptionRun.historyChanged()
+        }
+    }
+
     fun setFavorite(context: Context, ids: List<String>, favorite: Boolean) {
         val app = context.applicationContext
         worker.execute {
@@ -131,7 +139,7 @@ object RecordingLibrary {
                         } else small.delete()
                     }
                     val moved = RecordingFolder.copy(
-                        app, source, entry.title ?: entry.fileName.removeSuffix("." + source.extension), entry.savedAtMs,
+                        app, source, entry.shownTitle, entry.savedAtMs,
                         entry.isTranscribed
                     ) ?: break
                     if (TranscriptHistory.relink(app, entry.id, inside, moved.path)) source.delete()

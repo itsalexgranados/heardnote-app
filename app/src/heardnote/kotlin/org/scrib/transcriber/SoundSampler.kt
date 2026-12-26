@@ -1,10 +1,7 @@
 package org.scrib.transcriber
 
-import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.os.ParcelFileDescriptor
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -14,7 +11,8 @@ import kotlinx.coroutines.CancellationException
 // How loud a long recording is at a number of moments spread over it. Listening to a few instants
 // takes a fraction of a second, and for a line of thick bars it tells as much as the whole.
 internal object SoundSampler {
-    private const val MOMENTS = SOUND_BARS * 4
+    const val A_BAR = 4
+    private const val MOMENTS = SOUND_BARS * A_BAR
 
     // About a tenth of a second in the usual formats, plus the first ones, which are not trusted.
     private const val PACKETS = 5
@@ -23,30 +21,15 @@ internal object SoundSampler {
     private const val LONGEST_PACKET_US = 120_000L
     private const val PATIENCE_NS = 20_000_000_000L
 
-    fun levels(file: File, lengthMs: Long, cancellation: CancellationToken): FloatArray {
-        val extractor = MediaExtractor()
-        var codec: MediaCodec? = null
-        try {
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { extractor.setDataSource(it.fileDescriptor) }
-            val track = (0 until extractor.trackCount).first {
-                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")
-            }
-            extractor.selectTrack(track)
-            val format = extractor.getTrackFormat(track)
-            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-            codec.configure(format, null, null, 0)
-            codec.start()
-            return listen(extractor, codec, lengthMs * 1000, cancellation)
-        } finally {
-            runCatching { codec?.stop() }
-            codec?.release()
-            extractor.release()
-        }
-    }
+    // Tells how many moments are known each time there are enough for another bar.
+    fun levels(file: File, lengthMs: Long, cancellation: CancellationToken, onHeard: (FloatArray, Int) -> Unit): FloatArray =
+        SoundReader.withDecoder(file) { extractor, codec -> listen(extractor, codec, lengthMs * 1000, cancellation, onHeard) }
 
     // Some decoders work out their own times and lose count after a jump, so they are told that the
     // moments follow one another without a gap, and it is remembered where each one began.
-    private fun listen(extractor: MediaExtractor, codec: MediaCodec, lengthUs: Long, cancellation: CancellationToken): FloatArray {
+    private fun listen(
+        extractor: MediaExtractor, codec: MediaCodec, lengthUs: Long, cancellation: CancellationToken, onHeard: (FloatArray, Int) -> Unit
+    ): FloatArray {
         val levels = FloatArray(MOMENTS)
         val starts = LongArray(MOMENTS) { Long.MAX_VALUE }
         val heard = IntArray(MOMENTS)
@@ -86,14 +69,15 @@ internal object SoundSampler {
             val output = codec.dequeueOutputBuffer(info, if (idle) WAIT_US else 0)
             idle = input < 0 && output == MediaCodec.INFO_TRY_AGAIN_LATER
             if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                val format = codec.outputFormat
-                float = format.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
-                    format.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+                float = SoundReader.isFloat(codec.outputFormat)
             }
             if (output < 0) continue
             if (info.size > 0) {
                 // Half a packet of margin for what the decoder rounds.
-                while (hearing + 1 < MOMENTS && info.presentationTimeUs + packetUs / 2 >= starts[hearing + 1]) hearing++
+                while (hearing + 1 < MOMENTS && info.presentationTimeUs + packetUs / 2 >= starts[hearing + 1]) {
+                    hearing++
+                    if (hearing % A_BAR == 0) onHeard(levels, hearing)
+                }
                 val peak = peak(codec.getOutputBuffer(output)!!, info, float)
                 // A decoder blends the first packet after a jump with what came before the jump.
                 levels[hearing] = if (heard[hearing]++ < 2) peak else maxOf(levels[hearing], peak)

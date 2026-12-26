@@ -13,6 +13,12 @@
 - Groups the recordings by month, with the day of each one.
 - Draws the sound of every recording whole: leaving the list too soon could leave it
   cut short or empty.
+- Shows the sound of a recording at once and fills it in as it is read, starting where
+  you are listening.
+- Keeps Parakeet from slipping into English when you chose another language.
+- Names recordings by their day and time, and shows names without the file extension.
+- Renames a recording from the menu of a long press.
+- Stays on the list when a transcription ends, instead of opening it.
 - Fixes a crash when transcribing several short files in a row.
 
 ## 0.1.0

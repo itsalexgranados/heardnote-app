@@ -243,7 +243,7 @@ private fun Editor(
                     player.seek(from.toInt())
                 }
             } else {
-                RunningWave(current.levels, position, player.duration, scrub, scrubbed, from..to, fill = 0.68f)
+                RunningWave(remember(current) { HeardWave(current.levels) }, position, player.duration, scrub, scrubbed, from..to, fill = 0.68f)
             }
         }
         Row(

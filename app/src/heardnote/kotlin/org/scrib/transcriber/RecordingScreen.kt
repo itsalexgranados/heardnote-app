@@ -102,7 +102,6 @@ internal fun RecordingScreen(
         EditScreen(entry, rememberWave(audio), onClose = leave, onSaved = { id -> leave(); onOpenOther(id) })
         return
     }
-    val levels = rememberLevels(audio, wanted = !textView)
     val cs = MaterialTheme.colorScheme
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(audio) { RecordingPlayer(context, audio) }
@@ -137,6 +136,7 @@ internal fun RecordingScreen(
     }
     val matches = remember(lines, query) { findInLines(lines, query.orEmpty()) }
     val position = scrubbing ?: player.position
+    val wave = rememberLevels(audio, player.duration, position, wanted = !textView)
     val scrub: (Int) -> Unit = { scrubbing = it }
     val scrubbed = {
         scrubbing?.let(player::seek)
@@ -164,7 +164,7 @@ internal fun RecordingScreen(
                     )
                 }
                 Text(
-                    entry.title ?: entry.fileName, fontSize = 20.sp, fontWeight = FontWeight.Medium,
+                    entry.shownTitle, fontSize = 20.sp, fontWeight = FontWeight.Medium,
                     color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 8.dp)
                 )
@@ -182,7 +182,7 @@ internal fun RecordingScreen(
                         entry, lines, position.toLong(), player, matches, match, canTranscribe, onTranscribe
                     )
                 } else {
-                    WaveOrWait(levels) {
+                    WaveOrWait(wave) {
                         RunningWave(it, position, player.duration, scrub, scrubbed)
                     }
                 }
