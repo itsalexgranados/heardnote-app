@@ -3,6 +3,7 @@ package org.scrib.transcriber
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -52,6 +53,7 @@ class AudioDecoderSinksTest {
         val scratch = dir.listFiles()!!.single { it.name.startsWith("decode-") }
         assertTrue(scratch.exists())
         audio.close()
+        assumeMappedFilesCanBeDeleted()
         assertFalse("Closing the decoded audio deletes the scratch file", scratch.exists())
     }
 
@@ -62,6 +64,11 @@ class AudioDecoderSinksTest {
         sink.add(FloatArray(100), 100)
         val scratch = dir.listFiles()!!.single { it.name.startsWith("decode-") }
         sink.discard()
+        assumeMappedFilesCanBeDeleted()
         assertFalse(scratch.exists())
     }
+
+    // Windows keeps a file for as long as it is mapped. Android and Linux delete it at once.
+    private fun assumeMappedFilesCanBeDeleted() =
+        assumeFalse(System.getProperty("os.name").orEmpty().startsWith("Windows"))
 }
