@@ -9,3 +9,6 @@ captures/
 app/libs/*.aar
 dist/
 .kotlin/
+*.jks
+*.keystore
+keystore.properties

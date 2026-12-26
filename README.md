@@ -1,64 +1,202 @@
 # Heardnote
 
-An Android voice recorder that keeps your audio, transcribes it on the phone and
-plays it back in step with the text. Nothing is uploaded: the app only goes
-online to download a speech model.
+**Heardnote is a free, open source voice recorder with transcription for Android that turns speech into text on your phone.** It is a private alternative to Google Recorder: your audio and your transcripts never leave the device, and it runs without Google services.
 
-This is a modified version of [Scrib](https://github.com/23rd/Scrib) by 23rd,
-started on 2026-12-25 from Scrib 0.46. Scrib does the hard part, the on-device
-transcription, and its repository documents that part.
+It keeps the audio of every recording, transcribes it with Parakeet, Whisper or another open model, and plays it back in step with the text.
 
-## What this fork changes
+> **Status:** 0.2.0. Tested on a Google Pixel and on a moto g54 5G with Android 15. There is no APK to download yet, so for now you [build it yourself](#building). See [CHANGELOG.md](CHANGELOG.md).
 
-- The audio of every recording is kept. Scrib deletes a recording once it has its
-  text.
-- Files you transcribe have their own list, just like the recordings, and leave a
-  light copy of their sound in a `Transcribed audios` folder inside the one for
-  recordings. A setting keeps only the text instead.
-- Finished recordings go to `Documents/Voice Notes`, or to the folder you choose in
-  the settings, with their texts in a `Transcripts` folder inside. They stay there
-  if the app is uninstalled. Audio that is already in the folder is listed too.
-  Before Android 11 recordings stay inside the app until you choose a folder.
-- The microphone writes to disk first and the model reads from there, so a slow,
-  failed or cancelled transcription never costs any audio. A recording cut short
-  by a crash is recovered the next time the app opens.
-- Each recording has a player: tap a sentence to hear it, follow the text as it
-  plays, or switch to the sound waves.
-- Recordings can be cropped, or have any part removed, and the text is cut to
-  match. The result is always saved as a new recording.
-- The app opens on your recordings, grouped by month, with a search over names and
-  texts. You can show only your favorites or the ones without text yet.
-- It only does what a recorder needs. Scrib's voice keyboard, its transcription
-  service for other apps, benchmarks, noise removal and floating dock are gone, and
-  so are its Max and Remote versions.
-- The app is in English and Spanish. Speech is still transcribed in every language
-  the chosen model understands.
-- A recording can be paused and resumed, and the microphone is released meanwhile.
-- A short welcome suggests a speech model for your language and your phone, which
-  is Parakeet when there is enough memory for it, and lets you pick another.
-- The app has its own icon and colors.
-- Android's automatic cloud backup is off, so recordings stay on the phone.
+## TL;DR
 
-Recordings are saved as M4A (AAC), about 30 MB per hour. Files you
-transcribe are copied that way too, unless they are already about that small.
+- **What it is:** a voice recorder and offline transcription app for Android 8.0 or newer, on 64-bit ARM phones.
+- **Privacy first:** speech is transcribed on the phone. The app only goes online to download a speech model, and works offline from then on.
+- **Without Google services:** nothing in it depends on Google Play Services or Firebase, and you don't sign in anywhere.
+- **Transcription languages:** 25 European languages with the recommended model, Parakeet, and around 100 with Whisper. See [the full list](#transcription-languages).
+- **App languages:** English and Spanish.
+- **Your files stay yours:** recordings are M4A files in `Documents/Voice Notes`, about 30 MB per hour, and they stay there if you uninstall the app.
+- **License:** GPL-3.0 or later, based on [Scrib](https://github.com/23rd/Scrib).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/recordings.png" width="180" alt="Heardnote's list of recordings, with the start of each transcript and a sound wave"></td>
+    <td><img src="docs/screenshots/transcript.png" width="180" alt="A recording playing in step with its transcript"></td>
+    <td><img src="docs/screenshots/wave.png" width="180" alt="Player showing the sound wave of a recording"></td>
+    <td><img src="docs/screenshots/editor.png" width="180" alt="Editor to crop a recording or remove a part of it"></td>
+    <td><img src="docs/screenshots/models.png" width="180" alt="Speech models grouped by language, with Parakeet recommended"></td>
+  </tr>
+  <tr>
+    <td align="center">Recordings</td>
+    <td align="center">Transcript</td>
+    <td align="center">Sound wave</td>
+    <td align="center">Editor</td>
+    <td align="center">Speech models</td>
+  </tr>
+</table>
+
+## Features
+
+- **Record:** pause and resume, and read the text as you speak or once you finish. The microphone writes to disk first, so a slow, failed or cancelled transcription never costs any audio, and a recording cut short by a crash is recovered.
+- **Listen and read:** tap a sentence to hear it, follow the text as it plays, or switch to the sound wave. The playback speed can be changed.
+- **Transcribe files:** pick audio or video on the phone, or share it from another app. Transcribed files have their own list.
+- **Search:** find a recording by its name or by what was said.
+- **Edit:** crop a recording or remove any part, and the text is cut to match. The result is always saved as a copy.
+- **Organize:** recordings are grouped by month, with favorites, a filter for the ones without text, and a dot on new transcripts.
+- **Use your own folder:** choose where recordings are kept. Audio that is already there is listed too.
+
+## Privacy
+
+**Heardnote is built around privacy: your recordings and their text stay on your phone.** It has no servers of its own.
+
+- **What it uses the internet for:** downloading the speech model you choose, and a small one that finds where there is speech, from [Hugging Face](https://huggingface.co). Your audio is never part of that request.
+- **Google services:** none. The app doesn't use Google Play Services, Firebase or Google's speech recognition.
+- **Backups:** Android's automatic cloud backup is turned off for the app.
+- **Microphone:** it is used only while you record, and released while a recording is paused.
+
+## Languages
+
+### App languages
+
+**The app is available in English and Spanish.** It follows the language of your phone.
+
+### Transcription languages
+
+**The language of the app and the language of your recordings are separate: you can transcribe any language the model you choose understands.** Models are downloaded inside the app and can be changed at any time.
+
+| Model | Languages | Download |
+|---|---|---|
+| **Parakeet Multilingual** (recommended) | **25 European languages** | 485 MB |
+| Whisper Large v3 Turbo | Around 100 | 874 MB |
+| Whisper Medium | Around 100 | 823 MB |
+| Whisper Small | Around 100 | 264 MB |
+| Whisper Base | Around 100 | 82 MB |
+| Whisper Tiny | Around 100 | 43 MB |
+| Nemotron Streaming | 28 | 496 MB |
+| Canary Flash | English, German, Spanish and French | 139 MB |
+| SenseVoice Small | Chinese, Cantonese, English, Japanese and Korean | 146 MB |
+| GigaAM v3 | Russian | 182 MB |
+| Parakeet English | English | 90 MB |
+| Whisper Small, Base and Tiny (English) | English | 43 to 264 MB |
+| Moonshine Tiny and Tiny Live | English | 35 and 50 MB |
+
+**Parakeet Multilingual:** Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian.
+
+**Nemotron Streaming:** Arabic, Bulgarian, Chinese, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Hindi, Hungarian, Italian, Japanese, Korean, Norwegian, Polish, Portuguese, Romanian, Russian, Slovak, Spanish, Swedish, Turkish, Ukrainian and Vietnamese.
+
+<details>
+<summary><b>Whisper: all the languages</b></summary>
+
+Afrikaans, Albanian, Amharic, Arabic, Armenian, Assamese, Azerbaijani, Bangla, Bashkir, Basque, Belarusian, Bosnian, Breton, Bulgarian, Burmese, Cantonese, Catalan, Chinese, Croatian, Czech, Danish, Dutch, English, Estonian, Faroese, Finnish, French, Galician, Georgian, German, Greek, Gujarati, Haitian Creole, Hausa, Hawaiian, Hebrew, Hindi, Hungarian, Icelandic, Indonesian, Italian, Japanese, Javanese, Kannada, Kazakh, Khmer, Korean, Lao, Latin, Latvian, Lingala, Lithuanian, Luxembourgish, Macedonian, Malagasy, Malay, Malayalam, Maltese, Māori, Marathi, Mongolian, Nepali, Norwegian, Norwegian Nynorsk, Occitan, Pashto, Persian, Polish, Portuguese, Punjabi, Romanian, Russian, Sanskrit, Serbian, Shona, Sindhi, Sinhala, Slovak, Slovenian, Somali, Spanish, Sundanese, Swahili, Swedish, Tagalog, Tajik, Tamil, Tatar, Telugu, Thai, Tibetan, Turkish, Turkmen, Ukrainian, Urdu, Uzbek, Vietnamese, Welsh, Yiddish and Yoruba.
+
+Accuracy varies a lot between them. The larger the model, the better it does with less common languages.
+
+</details>
+
+### Which model should I choose?
+
+**Parakeet Multilingual for European languages, and Whisper for everything else.** Parakeet needs a phone with about 6 GB of memory. With less, the app suggests a smaller Whisper model.
+
+| | Parakeet Multilingual | Whisper Large v3 Turbo |
+|---|---|---|
+| Time for 32 seconds of audio | **15 s** | 104 s |
+| Word errors in English | 4.8% | **4.4%** |
+| Word errors in Spanish | 3.7% | **3.1%** |
+| Languages | 25 | **Around 100** |
+| Download | **485 MB** | 874 MB |
+
+Times are our own test on a moto g54 5G with synthetic Spanish speech, 26 December 2026. Word errors are for the FLEURS test set with 8-bit models, as published by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/tree/main/docs/models).
+
+## Heardnote vs Google Recorder
+
+**Heardnote brings the idea of Google Recorder, a recorder whose text you can read, search and play, to Android phones that aren't Pixels, as open source.**
+
+| | Heardnote | Google Recorder |
+|---|---|---|
+| Open source | **Yes (GPL-3.0 or later)** | No |
+| Phones | **Android 8.0 or newer, 64-bit ARM** | [Google Pixel](https://support.google.com/pixelphone/answer/16267698?hl=en) |
+| Choice of speech model | **Yes** | No |
+| Transcribes on the phone | Yes | Yes |
+| Search in transcripts | Yes | Yes |
+| Summaries | No | **Yes, on Pixel 8 and newer** |
+| Price | Free | Free |
+
+**Conclusion:** on a Pixel with Google's apps, Google Recorder already does the basics and adds summaries. For any other Android phone, or if you prefer an open source app without Google services, use Heardnote.
+
+## Common mistakes
+
+- **The transcript is in the wrong language.** *Problem:* the model is guessing the language. *Solution:* choose yours in Settings → Transcription options → Language you speak most.
+- **English words in a transcript in another language.** *Problem:* Parakeet can slip into English in long recordings. *Solution:* choose your language in the same place, or use Whisper Large v3 Turbo.
+- **Transcribing is slow.** *Problem:* the largest models are heavy for a phone. *Solution:* use Parakeet or a smaller Whisper model.
+- **Old recordings don't show up.** *Problem:* they are in another folder. *Solution:* use Settings → Find recordings on this phone.
+
+## FAQ
+
+### Is there a Google Recorder alternative for phones that aren't Pixels?
+
+**Yes: Heardnote.** It records, transcribes on the phone, and lets you search and play the text on Android 8.0 or newer. It is free and open source.
+
+### Does Heardnote work offline?
+
+**Yes, once a speech model is downloaded.** Recording, transcribing, searching and editing all happen on the phone.
+
+### Does Heardnote need Google Play Services?
+
+**No.** It has no dependency on them, so it doesn't need them on phones that come without Google.
+
+### Can it transcribe audio files and voice messages?
+
+**Yes.** Choose the files in the Transcribe tab, or share them to Heardnote from another app. It takes audio and video, one file or several at once.
+
+### Is it a Whisper app for Android?
+
+**Yes, and it also runs other models.** You can choose Whisper from Tiny to Large v3 Turbo, or Parakeet, Nemotron, Canary, SenseVoice, GigaAM and Moonshine.
+
+### Where are my recordings saved?
+
+**In `Documents/Voice Notes`, as M4A files, with their texts in a `Transcripts` folder inside.** You can choose another folder. Before Android 11, recordings stay inside the app until you choose one.
 
 ## Building
 
 You need JDK 17, Android SDK 35, NDK 27 and CMake 3.22.
 
 ```sh
-git clone --recurse-submodules <repo-url>
+git clone --recurse-submodules https://github.com/itsalexgranados/heardnote-app.git
+cd heardnote-app
 ./gradlew :app:assembleDebug
 ```
 
-`-Pndk=<version>` and `-PbuildTools=<version>` use other installed versions of
-those tools.
+`-Pndk=<version>` and `-PbuildTools=<version>` use other installed versions of those tools.
 
-New code lives in `app/src/heardnote`. The rest comes from Scrib. The build applies
-`app/src/main/jni/transcribe/spoken-language.patch` to transcribe.cpp, so that Parakeet
-can be told which language to expect.
+New code lives in `app/src/heardnote`. The rest comes from Scrib. The build applies `app/src/main/jni/transcribe/spoken-language.patch` to transcribe.cpp, so that Parakeet can be told which language to expect.
+
+## Based on Scrib
+
+**Heardnote is a modified version of [Scrib](https://github.com/23rd/Scrib) by 23rd, started on 25 December 2026 from Scrib 0.46.** Scrib is an offline transcription app, and Heardnote still relies on its transcription engine, its model downloads and its model catalog. Its full history is kept in this repository.
+
+Much of the rest has changed:
+
+- It is now a recorder. Scrib deletes the audio once it has the text; Heardnote keeps it, plays it and edits it.
+- The list of recordings, the player, the editor, the search, the sound waves, the welcome and the design are new.
+- Scrib's voice keyboard, its transcription service for other apps, benchmarks, noise removal and floating dock are gone, and so are its Max and Remote versions.
+
+Heardnote is a separate project. Please report its problems here, not to Scrib.
 
 ## License
 
-[GPL-3.0 or later](LICENSE), the same as Scrib. The speech models run on
-[transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (MIT).
+**Heardnote is [GPL-3.0 or later](LICENSE), the same as Scrib.** Copyright 23rd and the Scrib contributors; changes for Heardnote, Alex Granados.
+
+Speech runs on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) and [ggml](https://github.com/ggml-org/ggml), both MIT. The speech models are not part of this repository or of the app. Each one is downloaded when you choose it, under its own license:
+
+| Model | Made by | License |
+|---|---|---|
+| Whisper | OpenAI | MIT |
+| Parakeet TDT 0.6B v3 and TDT CTC 110M | NVIDIA | CC BY 4.0 |
+| Canary 180M Flash | NVIDIA | CC BY 4.0 |
+| Nemotron 3.5 ASR Streaming 0.6B | NVIDIA | OpenMDW 1.1 |
+| SenseVoice Small | FunAudioLLM | FunASR Model License |
+| GigaAM v3 | ai-sage | MIT |
+| Moonshine Tiny and Streaming Tiny | Useful Sensors | MIT |
+| Silero VAD | Silero Team | MIT |
+
+Links to every model and license, and the notices of the libraries, are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
