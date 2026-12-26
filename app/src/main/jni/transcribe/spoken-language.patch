@@ -1,5 +1,5 @@
 diff --git a/src/arch/parakeet/decoder.cpp b/src/arch/parakeet/decoder.cpp
-index c52f295..fed97f7 100644
+index c52f295..b96b57a 100644
 --- a/src/arch/parakeet/decoder.cpp
 +++ b/src/arch/parakeet/decoder.cpp
 @@ -1019,7 +1019,9 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
@@ -9,14 +9,39 @@ index c52f295..fed97f7 100644
 -                                    std::vector<TdtToken> &    out_tokens) {
 +                                    std::vector<TdtToken> &    out_tokens,
 +                                    const std::vector<int> &   prior_tokens,
-+                                    const std::vector<int> &   unlikely_tokens) {
++                                    const UnlikelyWords &      unlikely) {
      if (enc_out == nullptr || T_enc <= 0 || d_enc <= 0) {
          return TRANSCRIBE_ERR_INVALID_ARG;
      }
-@@ -1084,6 +1086,15 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
+@@ -1084,6 +1086,40 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
      int step        = 0;
      int new_symbols = 0;
  
++    LstmState          ahead_state;
++    std::vector<float> ahead_logits;
++    if (!unlikely.tokens.empty()) {
++        ahead_state.reset(n_layers, H);
++    }
++    // Whether the word that `token` starts here goes on: "and" is also how "andar" begins.
++    const auto goes_on = [&](int token, int from, bool & ok) {
++        const float * out = predictor_step_ggml(w.predictor, pg, token, next_state, ahead_state, scratch_x);
++        ok                = out != nullptr;
++        for (int at = from; ok && at < std::min(T_enc, from + 12);) {
++            const float * enc = enc_proj_all.data() + static_cast<size_t>(at) * static_cast<size_t>(joint_h);
++            ok                = joint_step(w.joint, jg, enc, out, ahead_logits);
++            if (!ok) {
++                break;
++            }
++            const int next = argmax_range(ahead_logits.data(), n_token_cls);
++            if (next != blank_id) {
++                return unlikely.inside[static_cast<size_t>(next)] != 0;
++            }
++            const int wait = argmax_range(ahead_logits.data() + n_token_cls, n_dur);
++            at += std::max(1, static_cast<int>(w.tdt_durations[static_cast<size_t>(wait)]));
++        }
++        return false;
++    };
++
 +    // Text taken as already written: it only sets the predictor's memory.
 +    for (const int prior : prior_tokens) {
 +        if (predictor_step_ggml(w.predictor, pg, last_token, state, next_state, scratch_x) == nullptr) {
@@ -29,34 +54,56 @@ index c52f295..fed97f7 100644
      // Runaway-protection cap; legitimate transcriptions never approach it.
      const int max_iters = 16 * T_enc + 1024;
      int       iter      = 0;
-@@ -1123,6 +1134,10 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
+@@ -1123,6 +1159,21 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
          t_joint_us += t2 - t1;
  
          // ----- Argmax (token + duration) -----
 +        // Words of another language need much better evidence than the rest.
-+        for (const int unlikely : unlikely_tokens) {
-+            logits[static_cast<size_t>(unlikely)] -= 6.0f;
++        if (!unlikely.tokens.empty()) {
++            const int  first = argmax_range(logits.data(), n_token_cls);
++            const bool held  = std::find(unlikely.tokens.begin(), unlikely.tokens.end(), first) != unlikely.tokens.end();
++            const int  wait  = argmax_range(logits.data() + n_token_cls, n_dur);
++            bool       ok    = true;
++            if (held && !goes_on(first, step + static_cast<int>(w.tdt_durations[static_cast<size_t>(wait)]), ok)) {
++                for (const int token : unlikely.tokens) {
++                    logits[static_cast<size_t>(token)] -= 6.0f;
++                }
++            }
++            if (!ok) {
++                return TRANSCRIBE_ERR_BACKEND;
++            }
 +        }
          const float * token_logits    = logits.data();
          const float * duration_logits = logits.data() + n_token_cls;
  
 diff --git a/src/arch/parakeet/decoder.h b/src/arch/parakeet/decoder.h
-index e4de9df..4db2641 100644
+index e4de9df..f707cb3 100644
 --- a/src/arch/parakeet/decoder.h
 +++ b/src/arch/parakeet/decoder.h
-@@ -221,7 +221,9 @@ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
+@@ -216,12 +216,20 @@ struct TdtToken {
+ //
+ // Returns TRANSCRIBE_OK on success; cannot fail except via invalid args
+ // (validated by the family driver before this is called).
++// Whole words that need much better evidence than the rest.
++struct UnlikelyWords {
++    std::vector<int>  tokens;
++    std::vector<char> inside;  // per token: whether it goes on with a word instead of starting one
++};
++
+ transcribe_status decode_tdt_greedy(const HostDecoderWeights & w,
+                                     const float *              enc_out,
                                      int                        T_enc,
                                      int                        d_enc,
                                      int                        n_threads,
 -                                    std::vector<TdtToken> &    out_tokens);
 +                                    std::vector<TdtToken> &    out_tokens,
 +                                    const std::vector<int> &   prior_tokens = {},
-+                                    const std::vector<int> &   unlikely_tokens = {});
++                                    const UnlikelyWords &      unlikely        = {});
  
  // Run RNNT greedy decode end-to-end. Same predictor + joint code as TDT,
  // but the joint emits `vocab+1` logits (no duration extras) and the step
 diff --git a/src/arch/parakeet/model.cpp b/src/arch/parakeet/model.cpp
-index 8592530..60253c4 100644
+index 8592530..7a59f37 100644
 --- a/src/arch/parakeet/model.cpp
 +++ b/src/arch/parakeet/model.cpp
 @@ -44,6 +44,7 @@
@@ -67,7 +114,7 @@ index 8592530..60253c4 100644
  #include <utility>
  #include <vector>
  
-@@ -725,6 +726,145 @@ static double parakeet_ms_per_enc_frame(const ParakeetHParams & hp) {
+@@ -725,6 +726,151 @@ static double parakeet_ms_per_enc_frame(const ParakeetHParams & hp) {
  // activation for ONE utterance; utt_index >= 0 tags the per-utterance
  // dump (-1 for single-shot). Writes the session result slot (tokens /
  // words / segments / full_text / result_kind / has_result).
@@ -138,23 +185,28 @@ index 8592530..60253c4 100644
 +// The words that hold an English sentence together. In a long recording Parakeet v3 can slip
 +// into English halfway, and it can't go on without them. They are left out where the requested
 +// language has the same word.
-+static std::vector<int> foreign_words(const transcribe::Tokenizer & tok, const char * language) {
++static UnlikelyWords foreign_words(const transcribe::Tokenizer & tok, const char * language) {
 +    static const char * const words[] = {
 +        "the", "and", "with", "you", "your", "that", "this", "they", "there", "have", "but", "what", "when",
 +        "which", "because", "would", "was", "were", "from", "going", "about", "know", "think", "just", "it's",
 +    };
-+    std::vector<int> ids;
++    UnlikelyWords     unlikely;
 +    const std::string wanted = language == nullptr ? "" : language;
 +    if (wanted.empty() || wanted == "en") {
-+        return ids;
++        return unlikely;
 +    }
 +    static const std::unordered_map<std::string, std::string> shared = {
-+        { "da", " and " }, { "de", " was " }, { "fr", " but " }, { "nl", " was " }, { "et", " and " },
++        { "da", " and have just " }, { "de", " was just " }, { "et", " and " }, { "fr", " but " },
++        { "nl", " was " },           { "pl", " but " },      { "sv", " just " },
 +    };
 +    const auto own = shared.find(wanted);
 +    for (int i = 0; i < tok.n_tokens(); ++i) {
 +        const std::string & piece = tok.token(i);
-+        if (piece.compare(0, 3, "\xE2\x96\x81") != 0) {
++        const bool          starts = piece.compare(0, 3, "\xE2\x96\x81") == 0;
++        const unsigned char head   = piece.empty() ? 0 : static_cast<unsigned char>(piece[0]);
++        const bool          letter = head >= 0x80 || (head >= 'a' && head <= 'z') || (head >= 'A' && head <= 'Z');
++        unlikely.inside.push_back(!starts && letter ? 1 : 0);
++        if (!starts) {
 +            continue;
 +        }
 +        std::string word = piece.substr(3);
@@ -165,10 +217,11 @@ index 8592530..60253c4 100644
 +            continue;
 +        }
 +        if (std::find(std::begin(words), std::end(words), word) != std::end(words)) {
-+            ids.push_back(i);
++            unlikely.tokens.push_back(i);
 +        }
 +    }
-+    return ids;
++    unlikely.inside.push_back(0);  // the blank, where the vocabulary does not list it
++    return unlikely;
 +}
 +
 +// The hinted reading gets the language right but can swallow a short word, so
@@ -213,14 +266,14 @@ index 8592530..60253c4 100644
  static transcribe_status decode_and_populate(ParakeetSession *             pc,
                                               ParakeetModel *               pm,
                                               const transcribe_run_params * params,
-@@ -758,8 +898,22 @@ static transcribe_status decode_and_populate(ParakeetSession *             pc,
+@@ -758,8 +904,22 @@ static transcribe_status decode_and_populate(ParakeetSession *             pc,
          transcribe_status st = TRANSCRIBE_OK;
          switch (pm->host_decoder.head_kind) {
              case HostHeadKind::TDT:
 -                st = decode_tdt_greedy(pm->host_decoder, enc, T_enc, d_enc, pc->n_threads, pc->raw_tokens);
 +            {
 +                const bool             hint    = params != nullptr && pm->caps.n_languages > 1;
-+                const std::vector<int> foreign = hint ? foreign_words(pm->tok, params->language) : std::vector<int>{};
++                const UnlikelyWords    foreign = hint ? foreign_words(pm->tok, params->language) : UnlikelyWords{};
 +                st = decode_tdt_greedy(pm->host_decoder, enc, T_enc, d_enc, pc->n_threads, pc->raw_tokens, {}, foreign);
 +                if (st == TRANSCRIBE_OK && hint) {
 +                    const std::vector<int> prior = language_prior(pm->tok, params->language);
