@@ -312,18 +312,11 @@ object ModelManager {
         if (valid(dest, MIN_VALID_VAD_SIZE)) {
             return dest
         }
-        downloadUrl(ModelCatalog.VAD_URL, dest, onProgress, isCancelled, MIN_VALID_VAD_SIZE)
+        ResumableModelDownload.download(
+            ModelCatalog.VAD_URL, dest, MIN_VALID_VAD_SIZE, onProgress, isCancelled,
+            expectedSize = ModelCatalog.VAD_BYTES, expectedSha256 = ModelCatalog.VAD_SHA256
+        )
         return dest
-    }
-
-    internal fun downloadUrl(
-        url: String,
-        dest: File,
-        onProgress: (Long, Long) -> Unit,
-        isCancelled: () -> Boolean,
-        minSize: Long = MIN_VALID_SIZE
-    ) {
-        ResumableModelDownload.download(url, dest, minSize, onProgress, isCancelled)
     }
 
     fun customModelFromUrl(url: String): WhisperModel {

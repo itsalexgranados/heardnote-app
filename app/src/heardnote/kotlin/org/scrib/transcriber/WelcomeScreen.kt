@@ -129,7 +129,7 @@ private fun ModelStep(
     var chosen by rememberSaveable(language) { mutableStateOf(FirstModel.recommend(language, roomy)) }
     var ask by rememberSaveable { mutableStateOf<FirstSteps.Connection?>(null) }
     val model = ModelCatalog.byFileName(chosen) ?: return
-    val size = model.approxBytes / 1_000_000
+    val size = model.megabytes
     val download = {
         // Without it a word on its own is easily heard as another language.
         if (language.isNotEmpty() && FirstModel.usesLanguage(chosen)) ModelManager.setLanguage(context, language)
@@ -265,7 +265,7 @@ private fun ModelLine(fileName: String, recommended: Boolean, brief: Boolean, en
                     )
                 }
             }
-            val size = model.approxBytes / 1_000_000
+            val size = model.megabytes
             val short = brief && fileName == FirstModel.PARAKEET
             if (!short) Text(
                 stringResource(FirstModel.reason(fileName)), fontSize = 14.sp, lineHeight = 20.sp,

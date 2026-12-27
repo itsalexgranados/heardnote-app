@@ -10,6 +10,7 @@
 - Opens at once however many transcripts there are, and lists them as soon as they are read.
 - Keeps the phone awake while it transcribes, also with the screen off.
 - Takes up 40% less to download.
+- Checks that every speech model it downloads is exactly the expected file.
 
 ## 0.2.0
 

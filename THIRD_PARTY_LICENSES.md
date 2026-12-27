@@ -25,7 +25,8 @@ when you choose it, and its own license applies to it.
 The files the app downloads are converted and quantized versions of the originals. Whisper comes from
 [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp), Silero VAD from
 [ggml-org/whisper-vad](https://huggingface.co/ggml-org/whisper-vad) and the rest from
-[handy-computer](https://huggingface.co/handy-computer).
+[handy-computer](https://huggingface.co/handy-computer). The app asks for one exact version of each file and
+checks its hash.
 
 Two more models are left out of the normal build:
 

@@ -71,13 +71,13 @@ It keeps the audio of every recording, transcribes it with Parakeet, Whisper or 
 | Whisper Medium | Around 100 | 823 MB |
 | Whisper Small | Around 100 | 264 MB |
 | Whisper Base | Around 100 | 82 MB |
-| Whisper Tiny | Around 100 | 43 MB |
+| Whisper Tiny | Around 100 | 44 MB |
 | Nemotron Streaming | 28 | 496 MB |
 | Canary Flash | English, German, Spanish and French | 139 MB |
 | SenseVoice Small | Chinese, Cantonese, English, Japanese and Korean | 146 MB |
 | GigaAM v3 | Russian | 182 MB |
 | Parakeet English | English | 90 MB |
-| Whisper Small, Base and Tiny (English) | English | 43 to 264 MB |
+| Whisper Small, Base and Tiny (English) | English | 44 to 264 MB |
 | Moonshine Tiny and Tiny Live | English | 35 and 50 MB |
 
 **Parakeet Multilingual:** Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian.

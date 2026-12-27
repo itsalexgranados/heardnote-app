@@ -149,7 +149,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
                 id = m.fileName, name = m.displayName,
                 badge = listOfNotNull(languagesBadge(m.fileName), m.license).joinToString(", "),
                 multilingual = m.multilingual,
-                sizeMb = (m.approxBytes / 1_000_000).toInt(), tier = m.tier,
+                sizeMb = m.megabytes, tier = m.tier,
                 recommended = m.recommended, custom = false,
                 state = stateOf(m.fileName), progress = downloads[m.fileName]?.percent ?: 0,
                 pinned = m.fileName in pinnedIds
