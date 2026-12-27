@@ -10,6 +10,7 @@
 - Shows your recordings as soon as it opens, with their sound, and looks for changes afterwards.
 - Keeps the wave of long recordings from jumping back after a few seconds of playing.
 - Leaves the coral for recording: the play buttons have their own color.
+- Opens every recording on its sound; its text is one tap away.
 - Keeps the phone awake while it transcribes, also with the screen off.
 - Takes up 40% less to download.
 - Checks that every speech model it downloads is exactly the expected file.

@@ -92,7 +92,7 @@ internal fun RecordingScreen(
     onClose: () -> Unit
 ) {
     var editing by rememberSaveable(entry.id) { mutableStateOf(false) }
-    var textView by rememberSaveable(entry.id) { mutableStateOf(entry.text.isNotBlank()) }
+    var textView by rememberSaveable(entry.id) { mutableStateOf(false) }
     val context = LocalContext.current
     if (editing) {
         val leave = {
