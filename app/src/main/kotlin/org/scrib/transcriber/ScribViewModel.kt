@@ -44,14 +44,14 @@ data class ScribUiState(
     val vadProgress: Int,
     val dictionaryEnabled: Boolean,
     val history: List<TranscriptHistory.Entry>,
+    // False for the moment it takes to read the history when the app starts.
+    val historyRead: Boolean,
     val pinnedIds: Set<String>
 )
 
-// A take in progress: how long it has been running and the recent microphone levels the meter
-// draws, newest last.
+// A take in progress. Its clock and its wave change all the time, so they are apart, in the meter.
 data class RecordingUi(
-    val elapsedMs: Long,
-    val levels: List<Float>,
+    val meter: LiveMeter,
     val text: String = "",
     val finishing: Boolean = false,
     val live: Boolean = false,
@@ -99,6 +99,9 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile private var statusMsg = ""
     @Volatile private var statusError = false
+
+    // Null until it has been read.
+    private var history: List<TranscriptHistory.Entry>? = null
 
     private val ctx get() = getApplication<Application>()
     private fun str(id: Int, vararg args: Any): String = ctx.getString(id, *args)
@@ -189,7 +192,8 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
             vadSupported = ModelManager.activeModelUsesVad(ctx),
             transcribeAfterStop = ModelManager.transcribeAfterStop(ctx),
             dictionaryEnabled = Dictionary.isEnabled(ctx),
-            history = history(),
+            history = history.orEmpty(),
+            historyRead = history != null,
             pinnedIds = pinnedIds
         )
     }
@@ -306,10 +310,11 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         TranscriptionRun.restore(ctx)
-        if (RecordingForegroundService.state.value == null) RecordingLibrary.recover(ctx)
+        if (RecordingForegroundService.state.value == null) RecordingLibrary.recover(ctx, System.currentTimeMillis())
         viewModelScope.launch {
+            // The list can be long, so it is never read on the main thread.
             TranscriptionRun.historyUpdates.collect {
-                historyCache = null
+                history = withContext(Dispatchers.IO) { TranscriptHistory.load(ctx) }
                 push()
             }
         }
@@ -362,36 +367,24 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         TranscriptionRun.dismiss(ctx)
     }
 
-    private var historyCache: List<TranscriptHistory.Entry>? = null
-
-    private fun history(): List<TranscriptHistory.Entry> =
-        historyCache ?: TranscriptHistory.load(ctx).also { historyCache = it }
-
     fun deleteHistoryEntry(id: String) = RecordingLibrary.deleteEntries(ctx, listOf(id))
 
-    fun renameHistoryEntry(id: String, title: String) {
-        TranscriptHistory.rename(ctx, id, title)
-        historyCache = null
-        push()
-    }
+    fun renameHistoryEntry(id: String, title: String) = RecordingLibrary.rename(ctx, id, title)
 
     fun transcribeHistoryEntry(id: String) {
-        history().firstOrNull { it.id == id }?.let { TranscriptionRun.startRecording(ctx, it) }
+        history?.firstOrNull { it.id == id }?.let { TranscriptionRun.startRecording(ctx, it) }
     }
 
     internal suspend fun saveReviewedCopy(source: TranscriptReviewSource, text: String): Boolean {
         val saved = withContext(Dispatchers.IO) {
             TranscriptHistory.saveReviewedCopy(ctx, source, text)
         }
-        if (saved) {
-            historyCache = null
-            push()
-        }
+        if (saved) TranscriptionRun.historyChanged()
         return saved
     }
 
     fun saveHistoryEntryToFile(id: String, uri: Uri, format: TranscriptFormat) {
-        val entry = history().firstOrNull { it.id == id } ?: return
+        val entry = history?.firstOrNull { it.id == id } ?: return
         viewModelScope.launch(Dispatchers.IO) {
             val text = entry.formatForExport(format) ?: return@launch
             val ok = try {

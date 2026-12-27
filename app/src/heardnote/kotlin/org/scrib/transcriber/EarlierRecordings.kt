@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -131,7 +130,7 @@ private fun FoundFolders(onDismiss: () -> Unit, onDone: (List<RecordingFolder.Au
             )
         },
         text = {
-            if (folders == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (folders == null) WaitingBar()
             else if (folders.isEmpty()) Text(stringResource(R.string.heardnote_find_none_message))
             else LazyColumn(Modifier.heightIn(max = 360.dp).testTag("heardnote/found")) {
                 items(folders, key = { it.path }) { folder ->

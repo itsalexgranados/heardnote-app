@@ -88,6 +88,8 @@ internal enum class RecordingFilter(val label: Int, val empty: Int, val matches:
 @Composable
 internal fun RecordingsTab(
     history: List<TranscriptHistory.Entry>,
+    // Whether the history is known yet; until then an empty list means nothing.
+    ready: Boolean,
     transcribed: Boolean,
     canAdd: Boolean,
     searching: Boolean,
@@ -147,10 +149,10 @@ internal fun RecordingsTab(
             ) {
                 if (!searching && !selecting && !transcribed) item(key = "earlier") { EarlierRecordings() }
                 if (header != null) item(key = "header") { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
-                if (run != null && query.isBlank() && history.none { it.id == run.historyId }) {
+                if (run != null && query.isBlank() && run.historyId == null) {
                     item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
                 }
-                if (shown.isEmpty() && run == null) {
+                if (ready && shown.isEmpty() && run == null) {
                     item(key = "empty") {
                         Text(
                             if (query.isBlank()) stringResource(
@@ -432,7 +434,7 @@ private fun Progress(percent: Int) {
     )
     Spacer(Modifier.height(6.dp))
     if (percent < 0) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
+        WaitingBar()
     } else {
         LinearProgressIndicator(
             progress = { percent.coerceIn(0, 100) / 100f }, drawStopIndicator = {}, modifier = Modifier.fillMaxWidth()

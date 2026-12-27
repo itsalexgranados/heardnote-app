@@ -29,6 +29,7 @@ class RecordingForegroundService : Service() {
     private var take: Take? = null
     private var inForeground = false
     private var reserved = false
+    private val awake by lazy { Awake(this) }
 
     private class Take(val name: String, val model: String?) {
         lateinit var spool: WavSpool
@@ -40,7 +41,7 @@ class RecordingForegroundService : Service() {
         var paused = false
         @Volatile var title: String? = null
         var text = ""
-        @Volatile var level = 0f
+        val meter = LiveMeter()
         val segments = mutableListOf<TranscriptSegment>()
 
         // The recording ends twice: when its audio is safe in the history and when its text is
@@ -86,14 +87,18 @@ class RecordingForegroundService : Service() {
             current.spool = WavSpool(RecordingLibrary.newPart(this))
             // Without it the recording is compressed when it is saved.
             current.encoding = runCatching { LiveEncoding(current.spool, RecordingLibrary.newEncoded(this)) }.getOrNull()
-            mutableState.value = RecordingUi(0, emptyList(), live = true)
+            mutableState.value = RecordingUi(current.meter, live = true)
             // Without a model there is still a recording to make; its text can come later.
             if (reserved && !ModelManager.transcribeAfterStop(this)) runCatching { transcribe(current) }
             mutableState.value = mutableState.value?.copy(transcribing = current.stream != null)
+            var level = 0f
             val capture = MicrophoneStream(
                 this,
-                current.spool,
-                onLevel = { level -> current.level = level },
+                { pcm, length ->
+                    current.spool.write(pcm, length)
+                    current.meter.heard(level, current.spool.recordedMs)
+                },
+                onLevel = { level = it },
                 onFailure = { main.post {
                     if (take === current && !current.stopping) {
                         current.interrupted = true
@@ -104,7 +109,6 @@ class RecordingForegroundService : Service() {
             )
             if (!capture.start()) error("The microphone is not available")
             current.capture = capture
-            poll(current)
         } catch (e: Exception) {
             abort()
             Toast.makeText(this, R.string.record_failed, Toast.LENGTH_SHORT).show()
@@ -184,17 +188,6 @@ class RecordingForegroundService : Service() {
         current.outcome?.let { (text, error) -> settle(current, text, error) }
     }
 
-    private fun poll(current: Take) {
-        if (take !== current || current.stopping) return
-        val previous = mutableState.value ?: return
-        val elapsed = current.spool.recordedMs
-        mutableState.value = previous.copy(
-            elapsedMs = elapsed,
-            levels = liveLevels(previous.levels, previous.elapsedMs, elapsed, current.level)
-        )
-        main.postDelayed({ poll(current) }, 100L)
-    }
-
     private fun pause(paused: Boolean) {
         val current = take ?: return
         if (current.stopping || current.paused == paused) return
@@ -214,10 +207,9 @@ class RecordingForegroundService : Service() {
         val current = take ?: return
         if (current.stopping) return
         current.stopping = true
-        mutableState.value = mutableState.value?.copy(
-            elapsedMs = current.spool.recordedMs,
-            finishing = true
-        )
+        mutableState.value = mutableState.value?.copy(finishing = true)
+        // The microphone kept the phone awake until now, and the text may still need a while.
+        awake.hold()
         current.capture?.stop()
         getSystemService(NotificationManager::class.java).notify(ID, notification(current))
     }
@@ -330,6 +322,7 @@ class RecordingForegroundService : Service() {
             inForeground = false
         }
         stopSelf()
+        awake.close()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -340,6 +333,7 @@ class RecordingForegroundService : Service() {
 
     override fun onDestroy() {
         drop(keepAudio = true)
+        awake.close()
         instance = null
         super.onDestroy()
     }

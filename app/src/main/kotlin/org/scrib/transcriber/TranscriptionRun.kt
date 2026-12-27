@@ -48,6 +48,7 @@ object TranscriptionRun {
 
     internal fun releaseLiveRecording() {
         synchronized(this) { liveRecording = false }
+        IdleModel.idle()
     }
 
     private val batchQueue = ArrayDeque<Pair<Uri, String>>()
@@ -160,6 +161,7 @@ object TranscriptionRun {
                 (range?.let { " range=${it.startMs}-${it.endMs}ms" } ?: "")
         )
         TranscriptionForegroundService.start(app)
+        val awake = Awake(app).hold()
         scope.launch {
             val eta = EtaClock()
             var result = TranscriptionRunResult.FAILED
@@ -272,6 +274,8 @@ object TranscriptionRun {
                 }
                 onFinished()
                 if (persistTranscript) chainBatch(app, batchId, result)
+                awake.close()
+                IdleModel.idle()
             }
         }
         return true

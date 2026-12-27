@@ -25,10 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -37,6 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,7 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 
 // A take in progress, over the whole app: the clock, the voice and the text as it comes. Only a
 // recording kept on the phone can pause; one sent to a remote service just stops.
@@ -82,11 +90,7 @@ internal fun LiveRecordingScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text(
-                tenths(recording.elapsedMs), fontSize = 56.sp, fontWeight = FontWeight.Light,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-                color = cs.onSurface, modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
+            LiveClock(recording.meter, recording.paused, Modifier.align(Alignment.CenterHorizontally))
             Text(
                 stringResource(if (recording.paused) R.string.heardnote_paused else R.string.recording),
                 fontSize = 14.sp, color = if (recording.paused) cs.onSurfaceVariant else cs.primary,
@@ -95,7 +99,7 @@ internal fun LiveRecordingScreen(
             Spacer(Modifier.height(16.dp))
             ContentPanel(Modifier.weight(1f)) {
                 if (!textView) {
-                    LiveWave(recording.levels, recording.elapsedMs, recording.paused)
+                    LiveWave(recording.meter, recording.paused)
                     return@ContentPanel
                 }
                 val scroll = rememberScrollState()
@@ -186,37 +190,72 @@ internal fun LiveRecordingScreen(
     }
 }
 
+// It changes ten times a second, so it is only drawn again, with digits measured once.
+@Composable
+private fun LiveClock(meter: LiveMeter, paused: Boolean, modifier: Modifier) {
+    var shown by remember(meter) { mutableLongStateOf(meter.recordedMs / LIVE_LEVEL_MS) }
+    WhileVisible(meter, paused) {
+        do {
+            shown = meter.recordedMs / LIVE_LEVEL_MS
+            delay(LIVE_LEVEL_MS.toLong())
+        } while (!paused)
+        // What was on its way when it was paused.
+        shown = meter.recordedMs / LIVE_LEVEL_MS
+    }
+    val seconds by remember(meter) { derivedStateOf { shown / 10 } }
+    val color = MaterialTheme.colorScheme.onSurface
+    val style = MaterialTheme.typography.bodyLarge.merge(
+        TextStyle(fontSize = 56.sp, lineHeight = 64.sp, fontWeight = FontWeight.Light, fontFeatureSettings = "tnum")
+    )
+    val measurer = rememberTextMeasurer()
+    val glyphs = remember(measurer, style) { HashMap<Char, TextLayoutResult>() }
+    Canvas(
+        modifier.fillMaxWidth().height(with(LocalDensity.current) { 64.sp.toDp() })
+            .semantics { contentDescription = playbackClock(seconds * 1000) }
+    ) {
+        val clock = tenths(shown * LIVE_LEVEL_MS).map { glyphs.getOrPut(it) { measurer.measure(it.toString(), style) } }
+        var x = (size.width - clock.sumOf { it.size.width }) / 2
+        for (glyph in clock) {
+            drawText(glyph, color, Offset(x, (size.height - glyph.size.height) / 2))
+            x += glyph.size.width
+        }
+    }
+}
+
 // One bar for every tenth of a second, running from edge to edge at the pace of the clock. Silence
 // is a row of grey dots that keeps moving, so a quiet take is still seen to be recording.
 @Composable
-private fun LiveWave(levels: List<Float>, elapsedMs: Long, paused: Boolean) {
+private fun LiveWave(meter: LiveMeter, paused: Boolean) {
     val cs = MaterialTheme.colorScheme
-    val target by rememberUpdatedState((elapsedMs - LIVE_DELAY_MS).toDouble())
-    var shown by remember { mutableDoubleStateOf(target) }
-    LaunchedEffect(paused) {
+    var shown by remember(meter) { mutableDoubleStateOf((meter.recordedMs - LIVE_DELAY_MS).toDouble()) }
+    LaunchedEffect(meter, paused) {
         if (paused) return@LaunchedEffect
         var last = withFrameNanos { it }
         while (true) withFrameNanos { frame ->
-            shown = glide(shown, target, (frame - last) / 1_000_000.0)
+            if (frame - last < LIVE_FRAME_NS) return@withFrameNanos
+            shown = glide(shown, (meter.recordedMs - LIVE_DELAY_MS).toDouble(), (frame - last) / 1_000_000.0)
             last = frame
         }
     }
-    Canvas(Modifier.fillMaxSize().clipToBounds().testTag("heardnote/live-wave")) {
-        val pitch = 12.dp.toPx()
-        val tallest = minOf(size.height * 0.4f, 110.dp.toPx())
-        val shortest = 2.dp.toPx()
-        val newest = (elapsedMs / LIVE_LEVEL_MS).toInt() - 1
-        val right = Math.floorDiv(shown.toLong(), LIVE_LEVEL_MS.toLong()).toInt() + 1
-        for (slot in right downTo right - (size.width / pitch).toInt() - 2) {
-            val level = levels.getOrElse(levels.size - 1 - (newest - slot)) { 0f }
-            val half = sqrt(level.coerceIn(0f, 1f)) * tallest
-            val quiet = half < 5.dp.toPx()
-            val x = size.width - ((shown / LIVE_LEVEL_MS - slot - 0.5) * pitch).toFloat()
-            val reach = if (quiet) shortest else half
-            drawLine(
-                if (paused) cs.outlineVariant else if (quiet) cs.onSurfaceVariant else cs.primary,
-                Offset(x, center.y - reach), Offset(x, center.y + reach), pitch * 0.5f, StrokeCap.Round
-            )
+    // The bars are drawn once for every new one, and in between they are only moved.
+    val passed by remember(meter) { derivedStateOf { floor(shown / LIVE_LEVEL_MS).toInt() } }
+    Box(Modifier.fillMaxSize().clipToBounds().testTag("heardnote/live-wave")) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer {
+            translationX = -((shown / LIVE_LEVEL_MS - passed) * LIVE_PITCH.toPx()).toFloat()
+        }) {
+            val pitch = LIVE_PITCH.toPx()
+            val tallest = minOf(size.height * 0.4f, 110.dp.toPx())
+            val shortest = 2.dp.toPx()
+            for (slot in passed + 1 downTo passed - (size.width / pitch).toInt() - 1) {
+                val half = sqrt(meter.level(slot).coerceIn(0f, 1f)) * tallest
+                val quiet = half < 5.dp.toPx()
+                val x = size.width - (passed - slot - 0.5f) * pitch
+                val reach = if (quiet) shortest else half
+                drawLine(
+                    if (paused) cs.outlineVariant else if (quiet) cs.onSurfaceVariant else cs.primary,
+                    Offset(x, center.y - reach), Offset(x, center.y + reach), pitch * 0.5f, StrokeCap.Round
+                )
+            }
         }
     }
 }
@@ -229,17 +268,12 @@ internal fun glide(shown: Double, target: Double, frameMs: Double): Double {
     return if (abs(off) > LIVE_CATCH_UP_MS) target else next + off * (frameMs / LIVE_CATCH_UP_MS).coerceAtMost(1.0)
 }
 
-// A level for each tenth of a second recorded since the last look, none while paused.
-internal fun liveLevels(levels: List<Float>, beforeMs: Long, nowMs: Long, level: Float): List<Float> {
-    val fresh = (nowMs / LIVE_LEVEL_MS - beforeMs / LIVE_LEVEL_MS).toInt().coerceIn(0, LIVE_LEVELS + 4)
-    return if (fresh == 0) levels else (levels + List(fresh) { level }).takeLast(LIVE_LEVELS + 4)
-}
+private val LIVE_PITCH = 12.dp
 
-private const val LIVE_LEVEL_MS = 100
+// Sixty times a second is smooth enough, also on faster screens.
+private const val LIVE_FRAME_NS = 10_000_000L
 
 // Bars enter once their level is known.
 private const val LIVE_DELAY_MS = 250
 private const val LIVE_CATCH_UP_MS = 1000.0
-// Enough for a tablet on its side.
-internal const val LIVE_LEVELS = 128
 private const val LIVE_TEXT_CHARS = 4000

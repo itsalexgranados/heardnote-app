@@ -6,29 +6,44 @@ import org.junit.Test
 class LiveLevelsTest {
 
     @Test
-    fun silenceKeepsAddingBars() {
-        assertEquals(listOf(0f, 0f), liveLevels(listOf(0f), 100, 200, 0f))
+    fun thereIsOneLevelForEachTenthOfASecond() {
+        val meter = LiveMeter()
+        listOf(40L, 90L, 130L, 390L, 400L).forEachIndexed { i, now -> meter.heard((i + 1) / 10f, now) }
+        assertEquals(listOf(0.3f, 0.4f, 0.4f, 0.5f), (0..3).map(meter::level))
+        assertEquals(400L, meter.recordedMs)
     }
 
     @Test
-    fun thereIsOneBarForEachTenthOfASecond() {
-        var levels = emptyList<Float>()
-        var before = 0L
-        for (now in listOf(40L, 90L, 130L, 390L, 400L)) {
-            levels = liveLevels(levels, before, now, 0.5f)
-            before = now
-        }
-        assertEquals(4, levels.size)
+    fun whatIsNotKnownIsSilence() {
+        val meter = LiveMeter()
+        meter.heard(0.5f, 200)
+        assertEquals(0f, meter.level(-1), 0f)
+        assertEquals(0f, meter.level(2), 0f)
     }
 
     @Test
     fun aPausedTakeStandsStill() {
-        assertEquals(listOf(0.2f), liveLevels(listOf(0.2f), 150, 150, 0.9f))
+        val meter = LiveMeter()
+        meter.heard(0.2f, 150)
+        meter.heard(0.9f, 150)
+        assertEquals(0.2f, meter.level(0), 0f)
+        assertEquals(0f, meter.level(1), 0f)
     }
 
     @Test
     fun onlyTheVisiblePartIsKept() {
-        assertEquals(LIVE_LEVELS + 4, liveLevels(emptyList(), 0, 60_000, 0f).size)
+        val meter = LiveMeter()
+        for (tenth in 1..1000) meter.heard(tenth / 1000f, tenth * 100L)
+        assertEquals(1f, meter.level(999), 0f)
+        assertEquals((1000 - LIVE_LEVELS + 1) / 1000f, meter.level(1000 - LIVE_LEVELS), 0f)
+        assertEquals(0f, meter.level(1000 - LIVE_LEVELS - 1), 0f)
+    }
+
+    @Test
+    fun aLongGapFillsTheWave() {
+        val meter = LiveMeter()
+        meter.heard(0.4f, 60_000)
+        assertEquals(0.4f, meter.level(599), 0f)
     }
 
     @Test

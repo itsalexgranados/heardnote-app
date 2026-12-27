@@ -137,6 +137,16 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    override fun onStart() {
+        super.onStart()
+        IdleModel.shown(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) IdleModel.shown(false)
+    }
+
     override fun onResume() {
         super.onResume()
         RecordingLibrary.refresh(this)

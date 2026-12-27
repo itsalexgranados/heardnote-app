@@ -218,11 +218,20 @@ object RecordingLibrary {
         }
     }.getOrNull() ?: (null to null)
 
-    // Only call this while nothing is being recorded.
-    fun recover(context: Context) {
+    // Only call this while nothing is being recorded. What has been written since then is left alone,
+    // because a new recording may have started by the time it gets here.
+    fun recover(context: Context, sinceMs: Long) {
         if (saving.get() > 0) return
         AudioEdit.clearPlain(context)
-        val files = dir(context).listFiles().orEmpty()
+        val app = context.applicationContext
+        worker.execute {
+            runCatching { recoverBefore(app, sinceMs) }.onFailure { Log.w(LOG_TAG, "Couldn't look for lost recordings", it) }
+        }
+    }
+
+    private fun recoverBefore(context: Context, sinceMs: Long) {
+        if (saving.get() > 0) return
+        val files = dir(context).listFiles().orEmpty().filter { it.lastModified() < sinceMs }
         files.filter { it.name.endsWith(TEMPORARY) }.forEach { it.delete() }
         // A finished recording without an entry was left halfway to the folder.
         val known = TranscriptHistory.audioInUse(context)

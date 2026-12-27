@@ -249,6 +249,7 @@ internal fun ScribScreen(
                     val files = tab == ScribTab.File
                     RecordingsTab(
                         history = if (files) transcribed else recordings,
+                        ready = state.historyRead,
                         transcribed = files,
                         canAdd = if (files) run == null && recording == null && state.activeName != null else recording?.finishing != true,
                         searching = searching,
@@ -972,7 +973,7 @@ private fun RangeDialog(
                         fontSize = 12.5.sp, color = cs.onSurfaceVariant
                     )
                     Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    WaitingBar()
                     Spacer(Modifier.height(10.dp))
                 }
                 val known = durationMs
@@ -1308,7 +1309,7 @@ private fun RunProgress(t: TranscribeUi) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
         if (t.percent < 0) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            WaitingBar()
         } else {
             LinearProgressIndicator(
                 progress = { t.percent.coerceIn(0, 100) / 100f },

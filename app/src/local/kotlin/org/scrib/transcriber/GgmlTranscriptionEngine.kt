@@ -19,6 +19,9 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
     @Volatile
     private var loadedPath: String? = null
 
+    // Held for as long as the model is being used: freeing it under a run would take the app down.
+    private val busy = Any()
+
     override fun openRecordingStream(request: StreamRequest?, callback: ITranscriptionCallback): AudioStream =
         AudioStream(
             request, callback,
@@ -28,13 +31,15 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
             val abort = TranscribeAbort.create()
             try {
                 cancellation.onCancel { abort.cancel() }
-                val live = session()
-                val audio = RunAudio.whole(samples, sampleCount)
-                val result = runUtterance(live, model()!!.info, audio, 0, sampleCount, language, abort)
-                TranscribeSession.check(result.incompleteStatus)
-                val text = result.text
-                val spoken = live.detectedLanguage ?: language
-                TranscribedSegment(Dictionary.applyReplacements(appContext, text), spoken)
+                synchronized(busy) {
+                    val live = session()
+                    val audio = RunAudio.whole(samples, sampleCount)
+                    val result = runUtterance(live, model()!!.info, audio, 0, sampleCount, language, abort)
+                    TranscribeSession.check(result.incompleteStatus)
+                    val text = result.text
+                    val spoken = live.detectedLanguage ?: language
+                    TranscribedSegment(Dictionary.applyReplacements(appContext, text), spoken)
+                }
             } finally {
                 abort.close()
             }
@@ -62,12 +67,14 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
                     throw DecodeException("No audio decoded")
                 }
                 onAudioReady()
-                return transcribePcm(
-                    pcm, languageHint, cancellation, onProgress, onPartial,
-                    // The decoded buffer starts at this moment of the original file; RunAudio
-                    // adds it once, where buffer-relative times turn into original ones.
-                    rangeStartMs = range?.startMs?.coerceAtLeast(0L) ?: 0L
-                )
+                return synchronized(busy) {
+                    transcribePcm(
+                        pcm, languageHint, cancellation, onProgress, onPartial,
+                        // The decoded buffer starts at this moment of the original file; RunAudio
+                        // adds it once, where buffer-relative times turn into original ones.
+                        rangeStartMs = range?.startMs?.coerceAtLeast(0L) ?: 0L
+                    )
+                }
             } finally {
                 pcm.close()
             }
@@ -245,8 +252,7 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
         return RunResult(text, live.segments(), status)
     }
 
-    @Synchronized
-    override fun releaseModel() {
+    override fun releaseModel() = synchronized(busy) {
         TranscribeVad.release()
         session?.release()
         session = null
@@ -255,14 +261,13 @@ class GgmlTranscriptionEngine(private val appContext: Context) : TranscriptionEn
         loadedPath = null
     }
 
-    @Synchronized
+    // This one and the next only while holding busy.
     private fun session(): TranscribeSession {
         session?.let { return it }
         val loaded = model()
         return loaded.openSession(CpuConfig.preferredThreadCount).also { session = it }
     }
 
-    @Synchronized
     private fun model(): TranscribeModel {
         val key = ModelManager.activeModelKey(appContext) ?: throw ModelNotAvailableException()
         model?.let {

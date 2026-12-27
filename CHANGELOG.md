@@ -4,6 +4,12 @@
 
 - Shows the licenses of the app, of its libraries and of the speech models in Settings.
 - Says how many transcriptions you have made, with a way to support the project.
+- Uses much less of the processor while it records with the app out of sight, and less
+  with it open.
+- Gives back the memory of the speech model when it is not being used.
+- Opens at once however many transcripts there are, and lists them as soon as they are read.
+- Keeps the phone awake while it transcribes, also with the screen off.
+- Takes up 40% less to download.
 
 ## 0.2.0
 

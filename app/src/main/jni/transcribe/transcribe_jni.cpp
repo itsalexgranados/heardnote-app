@@ -3,6 +3,7 @@
 #include <android/log.h>
 
 #include <dlfcn.h>
+#include <malloc.h>
 
 #if defined(__aarch64__)
 #include <sys/auxv.h>
@@ -324,6 +325,10 @@ Java_org_scrib_transcriber_TranscribeLib_00024Companion_nativeModelFree(JNIEnv *
     }
     transcribe_model_free(held->model);
     delete held;
+    // The allocator keeps what was freed for later, and a model is most of the memory of the app.
+#ifdef M_PURGE
+    mallopt(M_PURGE, 0);
+#endif
 }
 
 JNIEXPORT jstring JNICALL

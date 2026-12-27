@@ -5,6 +5,8 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 private val MEDIA = setOf(
     "wav", "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "amr", "3gp", "mka", "wma", "aiff",
@@ -55,8 +57,21 @@ object TranscriptHistory {
     private fun find(context: Context, id: String): Entry? =
         runCatching { read(file(context, id)) }.getOrNull() ?: RecordingFolder.find(id)
 
-    private fun kept(context: Context): List<Entry> =
-        dir(context).listFiles()?.mapNotNull { file -> runCatching { read(file) }.getOrNull() }.orEmpty()
+    // What was read from a file, for as long as the file stays the same.
+    private class Known(val modified: Long, val length: Long, val entry: Entry)
+
+    private val known = ConcurrentHashMap<String, Known>()
+
+    private fun kept(context: Context): List<Entry> {
+        val files = dir(context).listFiles()?.filter { it.extension == "json" }.orEmpty()
+        known.keys.retainAll(files.mapTo(HashSet()) { it.name })
+        return files.mapNotNull { file ->
+            val modified = file.lastModified()
+            val length = file.length()
+            known[file.name]?.takeIf { it.modified == modified && it.length == length }?.entry
+                ?: runCatching { read(file) }.getOrNull()?.also { known[file.name] = Known(modified, length, it) }
+        }
+    }
 
     internal fun audioInUse(context: Context): Set<String> = kept(context).mapNotNullTo(HashSet()) { it.audio }
 
@@ -183,7 +198,12 @@ object TranscriptHistory {
                 .put(IMPORTED, entry.imported)
                 .put(UNREAD, entry.unread)
             dir(context).mkdirs()
-            file(context, entry.id).writeText(json.toString())
+            // Whole or not at all: the list may be reading it at this moment.
+            val target = file(context, entry.id)
+            val draft = File(target.path + ".tmp")
+            draft.writeText(json.toString())
+            if (!draft.renameTo(target)) throw IOException("Couldn't replace $target")
+            known.remove(target.name)
             RecordingLibrary.describe(context, entry.audio, json.toString())
             true
         } catch (e: Throwable) {

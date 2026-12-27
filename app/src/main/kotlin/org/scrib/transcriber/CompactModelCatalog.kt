@@ -106,7 +106,7 @@ internal fun CompactModelRow(
                     }
                     if (downloading) {
                         val progress = Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp)
-                        if (row.progress < 0) LinearProgressIndicator(modifier = progress)
+                        if (row.progress < 0) WaitingBar(Modifier.padding(top = 4.dp))
                         else LinearProgressIndicator(
                             progress = { row.progress.coerceIn(0, 100) / 100f },
                             modifier = progress,
