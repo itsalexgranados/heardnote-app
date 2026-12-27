@@ -5,10 +5,14 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
+
+// The clock of the player corrects itself by a few milliseconds, which must not shake the wave.
+internal fun steadyPosition(shown: Int, heard: Int): Int = if (heard in shown - 300 until shown) shown else heard
 
 // Main thread only.
 internal class RecordingPlayer(context: Context, file: File) : AutoCloseable {
@@ -64,20 +68,27 @@ internal class RecordingPlayer(context: Context, file: File) : AutoCloseable {
 
     fun playFrom(positionMs: Int, until: Int? = null) {
         val media = player ?: return
-        seek(positionMs)
+        // Seeking to where it already is makes the start stutter.
+        if (positionMs != position) seek(positionMs)
         if (audio?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) return
         stopAt = until
         runCatching {
+            // Setting them starts the player too, already in the right mode.
+            media.playbackParams = params()
             media.start()
-            media.playbackParams = media.playbackParams.setSpeed(speed)
         }.onSuccess { playing = true }.onFailure { fail() }
     }
 
     fun changeSpeed(value: Float) {
         speed = value
         // Setting it on a paused player would start it.
-        if (playing) runCatching { player?.let { it.playbackParams = it.playbackParams.setSpeed(value) } }
+        if (playing) runCatching { player?.let { it.playbackParams = params() } }
     }
+
+    // Android hands long recordings over to a chip whose clock is only set right after some seconds,
+    // and then the position jumps back. It does not do so when the pitch is not exactly 1, and this
+    // one is close enough for the sound to stay untouched.
+    private fun params() = PlaybackParams().setSpeed(speed).setPitch(1.00005f)
 
     fun seek(positionMs: Int) {
         val target = positionMs.coerceIn(0, duration)
@@ -94,7 +105,7 @@ internal class RecordingPlayer(context: Context, file: File) : AutoCloseable {
 
     fun tick() {
         if (!playing) return
-        runCatching { player?.currentPosition }.getOrNull()?.let { position = it }
+        runCatching { player?.currentPosition }.getOrNull()?.let { position = steadyPosition(position, it) }
         stopAt?.let {
             if (position >= it) {
                 pause()

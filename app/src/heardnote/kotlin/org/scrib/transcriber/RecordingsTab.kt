@@ -324,7 +324,7 @@ private fun RecordingRow(
             .semantics { if (selected != null) this.selected = selected }
             .combinedClickable(
                 onClick = onOpen,
-                onLongClick = if (busy) null else onSelect,
+                onLongClick = if (busy || entry.partial) null else onSelect,
                 onLongClickLabel = stringResource(R.string.heardnote_select)
             )
             // The play button brings its own margin.
@@ -383,7 +383,7 @@ private fun RecordingRow(
             if (selected == null) TactileIconButton(onClick = onPlay) {
                 Icon(
                     painterResource(R.drawable.ic_heardnote_play), stringResource(R.string.heardnote_play),
-                    Modifier.size(24.dp), tint = cs.primary
+                    Modifier.size(24.dp), tint = cs.onSurface
                 )
             }
         }
@@ -466,6 +466,14 @@ internal object AudioLengths {
     private val lengths = ConcurrentHashMap<String, Long>()
 
     fun known(audio: String?): Long? = audio?.let(lengths::get)
+
+    fun restore(audio: String, length: Long) {
+        lengths.putIfAbsent(audio, length)
+    }
+
+    fun forget(audio: String) {
+        lengths.remove(audio)
+    }
 
     fun of(context: Context, audio: String?): Long? {
         known(audio)?.let { return it }

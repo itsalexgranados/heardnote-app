@@ -54,6 +54,17 @@ internal object RecordingFolder {
     @Volatile
     private var found: List<TranscriptHistory.Entry> = emptyList()
 
+    // Whether the folder has been looked at since the app started.
+    @Volatile
+    var scanned = false
+        private set
+
+    // What was in the folder the last time, until it is looked at again.
+    @Synchronized
+    fun restore(entries: List<TranscriptHistory.Entry>) {
+        if (!scanned) found = entries
+    }
+
     // From Android 11 an app can add files to Documents without asking for anything. Before that the
     // recordings stay inside the app until a folder is chosen.
     private fun default(): File? = if (Build.VERSION.SDK_INT < 30) null else
@@ -342,7 +353,8 @@ internal object RecordingFolder {
     @Synchronized
     fun scan(context: Context) {
         val known = TranscriptHistory.audioInUse(context)
-        val before = found.associateBy { it.id to it.savedAtMs }
+        // The first time everything is looked at anew: a text may have become readable.
+        val before = if (scanned) found.associateBy { it.id to it.savedAtMs } else emptyMap()
         val folders = folders(context)
         val files = (folders.flatMap { folder -> runCatching { folder.listFiles() }.getOrNull().orEmpty().toList() } +
             indexed(context).filter { it.parentFile in folders }).distinctBy { it.path }
@@ -359,6 +371,7 @@ internal object RecordingFolder {
                 if (restored != null && TranscriptHistory.write(context, restored)) null else entry
             }
         }
+        scanned = true
     }
 
     fun others(known: Set<String>): List<TranscriptHistory.Entry> = found.filterNot { it.audio in known }

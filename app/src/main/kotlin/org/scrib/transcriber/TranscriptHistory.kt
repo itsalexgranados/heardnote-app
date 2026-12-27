@@ -33,7 +33,9 @@ object TranscriptHistory {
         // Whether it came from a file that was picked, not from recording.
         val imported: Boolean = false,
         // Its text is ready and nobody has opened it since.
-        val unread: Boolean = false
+        val unread: Boolean = false,
+        // Only what the list shows of it, while the rest is being read.
+        val partial: Boolean = false
     ) {
         val shownTitle: String get() = withoutExtension(title ?: fileName)
     }

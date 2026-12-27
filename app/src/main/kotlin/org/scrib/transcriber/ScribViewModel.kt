@@ -101,7 +101,7 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var statusError = false
 
     // Null until it has been read.
-    private var history: List<TranscriptHistory.Entry>? = null
+    private var history: List<TranscriptHistory.Entry>? = QuickList.ready(100)
 
     private val ctx get() = getApplication<Application>()
     private fun str(id: Int, vararg args: Any): String = ctx.getString(id, *args)
@@ -313,8 +313,15 @@ class ScribViewModel(app: Application) : AndroidViewModel(app) {
         if (RecordingForegroundService.state.value == null) RecordingLibrary.recover(ctx, System.currentTimeMillis())
         viewModelScope.launch {
             // The list can be long, so it is never read on the main thread.
+            if (history == null) {
+                history = withContext(Dispatchers.IO) { QuickList.ready(5_000) }
+                if (history != null) push()
+            }
             TranscriptionRun.historyUpdates.collect {
-                history = withContext(Dispatchers.IO) { TranscriptHistory.load(ctx) }
+                val now = withContext(Dispatchers.IO) { TranscriptHistory.load(ctx) }
+                QuickList.update(history.orEmpty(), now)
+                history = now
+                QuickList.keep(ctx, now)
                 push()
             }
         }

@@ -242,7 +242,8 @@ internal fun PlayerControls(player: RecordingPlayer, position: Int, onScrub: (In
         Row(Modifier.fillMaxWidth().height(88.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             JumpButton(5, forward = false, Modifier.weight(1f)) { player.seek(player.position - 5_000) }
             Surface(
-                onClick = withTapFeedback(player::toggle), color = cs.primary, contentColor = cs.onPrimary,
+                // The coral is for recording.
+                onClick = withTapFeedback(player::toggle), color = cs.inverseSurface, contentColor = cs.inverseOnSurface,
                 shape = CircleShape, modifier = Modifier.weight(2.4f).fillMaxHeight().testTag("heardnote/play")
             ) {
                 Row(

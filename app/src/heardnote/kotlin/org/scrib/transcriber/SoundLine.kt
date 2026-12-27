@@ -73,6 +73,14 @@ internal object SoundLines {
 
     fun known(audio: String?): FloatArray? = audio?.let(lines::get)
 
+    fun restore(audio: String, bars: FloatArray) {
+        lines.putIfAbsent(audio, bars)
+    }
+
+    fun forget(audio: String) {
+        lines.remove(audio)
+    }
+
     // Null when the audio can't be listened to.
     // Meanwhile it tells the bars it has so far.
     suspend fun of(
@@ -169,9 +177,10 @@ internal fun SoundLine(entry: TranscriptHistory.Entry, length: Long, modifier: M
     var bars by remember(audio) { mutableStateOf(SoundLines.known(audio)) }
     val cancellation = remember(audio) { CancellationToken() }
     DisposableEffect(cancellation) { onDispose { cancellation.cancel() } }
-    LaunchedEffect(audio, length > 0) {
+    LaunchedEffect(audio, length > 0, entry.partial) {
         if (bars == null && length > 0) {
-            bars = SoundLines.of(context, audio, length, cancellation) { bars = it } ?: speechBars(entry.segments, length)
+            bars = SoundLines.of(context, audio, length, cancellation) { bars = it }
+                ?: if (entry.partial) null else speechBars(entry.segments, length)
         }
     }
     Canvas(modifier.fillMaxWidth().height(26.dp)) {

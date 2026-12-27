@@ -342,7 +342,7 @@ internal fun ScribScreen(
         }
     }
     openHistoryId?.let { id ->
-        state.history.firstOrNull { it.id == id }?.let { entry ->
+        state.history.firstOrNull { it.id == id && !it.partial }?.let { entry ->
             LaunchedEffect(id, entry.unread) { if (entry.unread) RecordingLibrary.markRead(context, id) }
             val audio = remember(entry.audio) { RecordingLibrary.file(context, entry.audio) }
             // An old text with no audio has nothing to play, only to read.

@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
     private var pendingExternalFile by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        QuickList.prepare(this)
         super.onCreate(savedInstanceState)
         // Only on the first creation: a recreation (rotation) must not restart the work.
         if (savedInstanceState == null) {
@@ -145,6 +146,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) IdleModel.shown(false)
+        QuickList.save(this)
     }
 
     override fun onResume() {
