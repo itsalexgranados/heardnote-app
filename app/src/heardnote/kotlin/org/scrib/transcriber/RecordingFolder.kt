@@ -32,7 +32,6 @@ internal object RecordingFolder {
     private const val PREFS = "recording_folder"
     private const val PATH = "path"
     private const val EARLIER = "earlier"
-    private const val MORE = "more"
     private const val DOCUMENTS = "com.android.externalstorage.documents"
     private const val FOUND = "folder-"
     private const val DEFAULT_NAME = "Voice Notes"
@@ -44,8 +43,6 @@ internal object RecordingFolder {
     internal fun audioExtension(name: String?): String? =
         name?.substringAfterLast('.', "")?.lowercase()?.takeIf { it in AUDIO }
 
-    // Folders of the phone's own sounds.
-    private val SOUNDS = listOf("Ringtones", "Alarms", "Notifications")
     private const val INDEX_SECONDS = 10L
 
     // Files this app is writing or has just written, which are not somebody else's.
@@ -74,8 +71,13 @@ internal object RecordingFolder {
 
     fun current(context: Context): File? = prefs(context).getString(PATH, null)?.let(::File) ?: default()
 
-    fun label(context: Context): String? = current(context)?.let {
-        it.path.removePrefix(Environment.getExternalStorageDirectory().path + "/").removePrefix("/storage/")
+    fun label(context: Context): String? = current(context)?.let { labelOf(it.path) }
+
+    // The name as other apps show it, which may have been written with other capitals.
+    private fun labelOf(path: String): String {
+        val storage = Environment.getExternalStorageDirectory()
+        if (!path.startsWith(storage.path + "/")) return path.removePrefix("/storage/")
+        return asWritten(path.removePrefix(storage.path + "/")) { File(storage, it).list() }
     }
 
     fun readPermission(): String =
@@ -84,7 +86,7 @@ internal object RecordingFolder {
     fun canReadAll(context: Context): Boolean =
         context.checkSelfPermission(readPermission()) == PackageManager.PERMISSION_GRANTED
 
-    // Whether the folder was there before this installation, with recordings Android doesn't show yet.
+    // Whether the folder was there before this installation, with audio Android may not show yet.
     val earlier = MutableStateFlow(false)
 
     // Has to run before anything is saved, since that creates the folder.
@@ -97,14 +99,18 @@ internal object RecordingFolder {
         earlier.value = prefs.getBoolean(EARLIER, false) && !canReadAll(context)
     }
 
+    fun offerEarlier() {
+        earlier.value = true
+    }
+
     fun earlierDone(context: Context) {
         prefs(context).edit().putBoolean(EARLIER, false).apply()
         earlier.value = false
     }
 
     // Texts next to the audio that this installation has no way to read yet.
-    fun hasNotes(context: Context, folder: File): Boolean =
-        File(folder, NOTES).isDirectory && document(context, folder) == null
+    fun hasNotes(context: Context): Boolean =
+        current(context)?.let { File(it, NOTES).isDirectory && document(context, it) == null } == true
 
     // Whether files that were transcribed leave a light copy of their audio, or only their text.
     fun keepsTranscribed(context: Context): Boolean = prefs(context).getBoolean(KEEP_TRANSCRIBED, true)
@@ -112,52 +118,26 @@ internal object RecordingFolder {
     fun setKeepsTranscribed(context: Context, keep: Boolean) =
         prefs(context).edit().putBoolean(KEEP_TRANSCRIBED, keep).apply()
 
-    // Where audio is listed from: the folder in use and the ones found by the search, each with
-    // the files transcribed into it.
+    // Where audio is listed from: the folder in use and the one inside it for transcribed files.
     private fun folders(context: Context): List<File> =
-        (listOfNotNull(current(context)) + prefs(context).getStringSet(MORE, null).orEmpty().map(::File))
-            .flatMap { listOf(it, File(it, TRANSCRIBED)) }.distinct()
+        current(context)?.let { listOf(it, File(it, TRANSCRIBED)) }.orEmpty()
 
-    fun add(context: Context, paths: List<String>) {
-        val more = prefs(context).getStringSet(MORE, null).orEmpty() + paths - setOfNotNull(current(context)?.path)
-        prefs(context).edit().putStringSet(MORE, more).apply()
-        forget()
-    }
+    // Set when there may be audio to see that Android's index doesn't have yet.
+    @Volatile
+    private var unindexed = false
 
+    // Starts over with the folder, because it is another one or more of it can be read.
     fun forget() {
         found = emptyList()
+        unindexed = true
     }
 
-    // A folder with audio; listed when it needs no adding, texts when they are there to bring back.
-    class AudioFolder(
-        val path: String, val label: String, val count: Int, val listed: Boolean, val likely: Boolean, val texts: Boolean
-    )
-
-    // Every folder of the phone with audio. Android only shows what it has in its index, so it is
-    // asked to go over the usual places first.
-    fun search(context: Context): List<AudioFolder> {
-        val storage = Environment.getExternalStorageDirectory()
-        val places = (folders(context) + listOf("Documents", "Recordings", "Download").map { File(storage, it) })
-            .filter { it.isDirectory }.map { it.path }.distinct()
+    private fun index(context: Context) {
+        val places = folders(context).filter { it.isDirectory }.map { it.path }
+        if (places.isEmpty()) return
         val done = CountDownLatch(places.size)
         MediaScannerConnection.scanFile(context, places.toTypedArray(), null) { _, _ -> done.countDown() }
         done.await(INDEX_SECONDS, TimeUnit.SECONDS)
-        val known = TranscriptHistory.audioInUse(context)
-        val shown = folders(context).map { it.path }
-        return indexed(context).filter { it.parent != null }.groupBy { it.parent!! }
-            .filterKeys { path -> SOUNDS.none { path == "${storage.path}/$it" || path.startsWith("${storage.path}/$it/") } }
-            .map { (path, files) ->
-                val foreign = files.any { it.path !in known && it.path !in ours }
-                val listed = path in shown || !foreign
-                AudioFolder(
-                    path, path.removePrefix(storage.path + "/").removePrefix("/storage/"), files.size, listed,
-                    likely = !listed && File(path).name == DEFAULT_NAME, texts = foreign && hasNotes(context, File(path))
-                )
-            }
-            .sortedWith(
-                compareByDescending<AudioFolder> { it.listed }.thenByDescending { it.likely }
-                    .thenBy { it.label.startsWith("Music") }.thenBy { it.label }
-            )
     }
 
     private fun indexed(context: Context): List<File> = runCatching {
@@ -193,14 +173,14 @@ internal object RecordingFolder {
 
     fun use(context: Context, folder: File) {
         prefs(context).edit().putString(PATH, folder.path).apply()
-        found = emptyList()
+        forget()
     }
 
     // Whether what is saved in the folder can be played afterwards.
     fun usable(context: Context, folder: File): Boolean {
         if (canReadAll(context)) return true
         val probe = File(folder, freeName(folder, "heardnote", "wav"))
-        ours += probe.path
+        ours += placeOf(probe.path)
         return try {
             probe.outputStream().use { it.write(0) }
             probe.canRead()
@@ -232,7 +212,7 @@ internal object RecordingFolder {
         return try {
             folder.mkdirs()
             val target = File(folder, freeName(folder, name, file.extension))
-            ours += target.path
+            ours += placeOf(target.path)
             // A file we can't see may still have that name, and must not be written over.
             if (!target.createNewFile()) throw IOException("The name is taken")
             created = target
@@ -260,14 +240,14 @@ internal object RecordingFolder {
         }
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: "audio/*"
         val free = freeName(folder, name, file.extension)
-        ours += File(folder, free).path
+        ours += placeOf(File(folder, free).path)
         var created: Uri? = null
         return try {
             created = DocumentsContract.createDocument(context.contentResolver, parent, type, free)
                 ?: throw IOException("Nothing was created")
             val target = folderPath(DocumentsContract.getDocumentId(created), Environment.getExternalStorageDirectory())
                 ?: throw IOException("It has no path")
-            ours += target.path
+            ours += placeOf(target.path)
             val out = context.contentResolver.openOutputStream(created, "w") ?: throw IOException("It can't be written")
             out.use { file.inputStream().use { source -> source.copyTo(it, 1 shl 16) } }
             if (!target.canRead() || target.length() != file.length()) throw IOException("The copy can't be read back")
@@ -284,7 +264,7 @@ internal object RecordingFolder {
         remove(context, file)
         if (file.exists()) return false
         remove(context, noteOf(file))
-        found = found.filterNot { it.audio == file.path }
+        found = others(setOf(file.path))
         return true
     }
 
@@ -302,8 +282,8 @@ internal object RecordingFolder {
             if (!grant.isWritePermission || grant.uri.authority != DOCUMENTS) continue
             val root = DocumentsContract.getTreeDocumentId(grant.uri)
             val rootPath = folderPath(root, primary)?.path ?: continue
-            if (file.path != rootPath && !file.path.startsWith("$rootPath/")) continue
-            val rest = file.path.removePrefix(rootPath).removePrefix("/")
+            if (!file.path.equals(rootPath, ignoreCase = true) && !file.path.startsWith("$rootPath/", ignoreCase = true)) continue
+            val rest = file.path.drop(rootPath.length).removePrefix("/")
             val id = if (rest.isEmpty()) root else if (root.endsWith(":")) root + rest else "$root/$rest"
             return DocumentsContract.buildDocumentUriUsingTree(grant.uri, id)
         }
@@ -352,15 +332,20 @@ internal object RecordingFolder {
     // Looks at the folder again; it can hold thousands of files, so not on the main thread.
     @Synchronized
     fun scan(context: Context) {
-        val known = TranscriptHistory.audioInUse(context)
+        val known = TranscriptHistory.audioInUse(context).mapTo(HashSet(), ::placeOf)
         // The first time everything is looked at anew: a text may have become readable.
         val before = if (scanned) found.associateBy { it.id to it.savedAtMs } else emptyMap()
+        if (unindexed && canReadAll(context)) {
+            unindexed = false
+            index(context)
+        }
         val folders = folders(context)
+        val places = folders.mapTo(HashSet()) { placeOf(it.path) }
         val files = (folders.flatMap { folder -> runCatching { folder.listFiles() }.getOrNull().orEmpty().toList() } +
-            indexed(context).filter { it.parentFile in folders }).distinctBy { it.path }
+            indexed(context).filter { file -> file.parent?.let(::placeOf) in places }).distinctBy { placeOf(it.path) }
         found = files.filter {
-            !it.name.startsWith(".") && it.extension.lowercase(Locale.ROOT) in AUDIO && it.path !in ours &&
-                it.path !in known && it.isFile && it.length() > 0 && it.canRead()
+            !it.name.startsWith(".") && it.extension.lowercase(Locale.ROOT) in AUDIO && placeOf(it.path) !in ours &&
+                placeOf(it.path) !in known && it.isFile && it.length() > 0 && it.canRead()
         }.mapNotNull { file ->
             val entry = TranscriptHistory.Entry(
                 id = idOf(file.path), savedAtMs = file.lastModified(), fileName = file.name, modelName = null,
@@ -374,14 +359,18 @@ internal object RecordingFolder {
         scanned = true
     }
 
-    fun others(known: Set<String>): List<TranscriptHistory.Entry> = found.filterNot { it.audio in known }
+    fun others(known: Set<String>): List<TranscriptHistory.Entry> {
+        val places = known.mapTo(HashSet(), ::placeOf)
+        return found.filterNot { it.audio?.let(::placeOf) in places }
+    }
 
     fun find(id: String): TranscriptHistory.Entry? = found.firstOrNull { it.id == id }
 
     // Audio that was in the folder already: it is the user's, whatever the app knows about it.
     fun isFound(id: String): Boolean = id.startsWith(FOUND)
 
-    fun foundId(audio: String?): String? = found.firstOrNull { it.audio == audio }?.id
+    fun foundId(audio: String?): String? =
+        audio?.let(::placeOf)?.let { place -> found.firstOrNull { it.audio?.let(::placeOf) == place }?.id }
 
     private fun idOf(path: String): String = FOUND + MessageDigest.getInstance("SHA-256")
         .digest(path.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
@@ -390,13 +379,40 @@ internal object RecordingFolder {
 // The folder, inside the one for recordings, with the audio of the files that were transcribed.
 internal const val TRANSCRIBED = "Transcribed audios"
 
-private fun inTranscribed(audio: String?) = audio != null && File(audio).parentFile?.name == TRANSCRIBED
+private fun inTranscribed(audio: String?) = audio != null && File(audio).parentFile?.name.equals(TRANSCRIBED, ignoreCase = true)
 
 // Which of the two lists an entry belongs to. A recording that was picked as a file is in both.
 internal val TranscriptHistory.Entry.isTranscribed: Boolean get() = imported || inTranscribed(audio)
 
 internal val TranscriptHistory.Entry.isRecording: Boolean
     get() = !inTranscribed(audio) && (!imported || audio?.startsWith("/") == true)
+
+// The storage of a phone doesn't tell capitals apart: "Voice Notes" and "Voice notes" are one folder,
+// and Android's index may name its files either way. Paths are compared by this.
+internal fun placeOf(path: String): String = path.lowercase(Locale.ROOT)
+
+// A path with the capitals its folders were created with.
+internal fun asWritten(path: String, list: (String) -> Array<String>?): String {
+    var written = ""
+    for (name in path.split('/')) {
+        val names = list(written).orEmpty()
+        val real = if (name in names) name else names.firstOrNull { it.equals(name, ignoreCase = true) } ?: name
+        written = if (written.isEmpty()) real else "$written/$real"
+    }
+    return written
+}
+
+// An audio listed once for each way of writing its path shows only once, with the entry that knows more.
+internal fun withoutTwins(entries: List<TranscriptHistory.Entry>): List<TranscriptHistory.Entry> {
+    val twins = entries.filter { it.audio != null }.groupBy { placeOf(it.audio!!) }.values
+        .filter { same -> same.distinctBy { it.audio }.size > 1 }
+    if (twins.isEmpty()) return entries
+    val hidden = twins.flatMapTo(HashSet()) { same ->
+        val best = same.maxWith(compareBy({ it.text.isNotBlank() }, { it.favorite }, { it.title != null }, { it.savedAtMs }))
+        same.filter { it.audio != best.audio }.map { it.id }
+    }
+    return entries.filterNot { it.id in hidden }
+}
 
 // "primary:Documents/Voice Notes" and the like, as the folder picker names them.
 internal fun folderPath(documentId: String, primary: File): File? {

@@ -283,11 +283,11 @@ private fun ModelLine(fileName: String, recommended: Boolean, brief: Boolean, en
 
 // Says what a permission is for before Android asks for it.
 @Composable
-internal fun PermissionReason(title: Int, message: Int, onContinue: () -> Unit, onDismiss: () -> Unit) {
+internal fun PermissionReason(title: Int, message: Int, about: String = "", onContinue: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(title)) },
-        text = { Text(stringResource(message)) },
+        text = { Text(stringResource(message, about)) },
         confirmButton = { TactileTextButton(onClick = onContinue) { Text(stringResource(R.string.heardnote_continue)) } },
         dismissButton = { TactileTextButton(onClick = onDismiss) { Text(stringResource(R.string.heardnote_not_now)) } }
     )

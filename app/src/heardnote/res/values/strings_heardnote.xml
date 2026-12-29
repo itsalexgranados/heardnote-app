@@ -104,9 +104,9 @@
     <string name="heardnote_mic_message">Android will ask for the microphone, which is only used while you record.</string>
     <string name="heardnote_folder_title">Recordings folder</string>
     <string name="heardnote_folder_private">Inside the app</string>
-    <string name="heardnote_folder_existing">Already have recordings? Search for them</string>
-    <string name="heardnote_earlier_title">Recordings from before</string>
-    <string name="heardnote_earlier_message">Android hides the audio of an earlier installation. Search this phone to bring it back.</string>
+    <string name="heardnote_folder_existing">Show the audio already in my folder</string>
+    <string name="heardnote_existing_title">What is already in your folder</string>
+    <string name="heardnote_existing_message">Android hides the audio in %1$s that Heardnote didn\'t record. To list and play it, allow access to your music and audio.</string>
     <string name="heardnote_earlier_denied">Without that access Android hides those recordings. You can allow it in the phone\'s settings.</string>
     <string name="heardnote_earlier_texts_title">Bring back their texts too?</string>
     <string name="heardnote_earlier_texts_message">On the next screen, tap \"Use this folder\" and then \"Allow\".</string>
@@ -146,19 +146,6 @@
     <string name="heardnote_section_recordings">Recordings</string>
     <string name="heardnote_section_app">App</string>
     <string name="heardnote_filter_all">All</string>
-    <string name="heardnote_find_button">Search</string>
-    <string name="heardnote_find_entry">Find recordings on this phone</string>
-    <string name="heardnote_find_entry_sub">Add folders with audio to your list</string>
-    <string name="heardnote_find_searching">Looking for audio…</string>
-    <string name="heardnote_find_title">Folders with audio</string>
-    <string name="heardnote_find_none">No audio found</string>
-    <string name="heardnote_find_none_message">Android shows Heardnote no audio on this phone.</string>
-    <string name="heardnote_find_listed">already in your list</string>
-    <string name="heardnote_find_add">Add to my list</string>
-    <plurals name="heardnote_find_count">
-        <item quantity="one">%1$d audio file</item>
-        <item quantity="other">%1$d audio files</item>
-    </plurals>
     <string name="heardnote_transcribed_empty">The files you transcribe will show up here as their text is ready.</string>
     <string name="heardnote_transcribe_files">Choose files</string>
     <string name="heardnote_keep_transcribed">Keep audio of transcribed files</string>

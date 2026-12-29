@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Uses one folder for recordings and lists the audio already in it, once you allow it.
+  The search for audio all over the phone is gone.
+- Fixes a folder counted as two when its name was written with other capitals, such as
+  Voice notes, which left audio out of the list or could show it twice.
+
 ## 0.3.0
 
 - Shows the licenses of the app, of its libraries and of the speech models in Settings.

@@ -134,7 +134,7 @@ object TranscriptHistory {
     }
 
     fun load(context: Context): List<Entry> {
-        val kept = kept(context)
+        val kept = withoutTwins(kept(context))
         return (kept + RecordingFolder.others(kept.mapNotNullTo(HashSet()) { it.audio })).sortedByDescending { it.savedAtMs }
     }
 
@@ -142,7 +142,13 @@ object TranscriptHistory {
     fun delete(context: Context, id: String): Boolean {
         return try {
             // An entry whose audio can't be deleted stays, instead of coming back later without its text.
-            RecordingLibrary.delete(context, find(context, id)?.audio) && (file(context, id).delete() || !file(context, id).exists())
+            val audio = find(context, id)?.audio
+            if (!RecordingLibrary.delete(context, audio)) return false
+            // The same file under another way of writing its path went with it.
+            if (audio != null) kept(context).filter {
+                it.id != id && it.audio != null && it.audio != audio && placeOf(it.audio) == placeOf(audio)
+            }.forEach { file(context, it.id).delete() }
+            file(context, id).delete() || !file(context, id).exists()
         } catch (e: Throwable) {
             Log.w(LOG_TAG, "Couldn't delete the kept transcript", e)
             false

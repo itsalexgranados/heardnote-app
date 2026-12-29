@@ -38,7 +38,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -115,7 +114,6 @@ internal fun RecordingsTab(
     val shown = remember(search, query) { search.find(query) }
     val months = remember(shown) { shown.groupBy { YearMonth.from(dayOf(it.savedAtMs)) } }
     val focus = LocalFocusManager.current
-    val earlier by RecordingFolder.earlier.collectAsState()
     // A recording being transcribed has to stay where its text will be written.
     val isBusy = { id: String -> run?.historyId == id || finishing?.historyId == id }
     val picked = remember(history, selection, run?.historyId, finishing?.historyId) {
@@ -147,7 +145,6 @@ internal fun RecordingsTab(
                 Modifier.fillMaxSize().testTag("heardnote/recordings"),
                 contentPadding = PaddingValues(bottom = 96.dp)
             ) {
-                if (!searching && !selecting && !transcribed) item(key = "earlier") { EarlierRecordings() }
                 if (header != null) item(key = "header") { Box(Modifier.padding(horizontal = 16.dp)) { header() } }
                 if (run != null && query.isBlank() && run.historyId == null) {
                     item(key = "run") { RunRow(run, onOpenRun, onCancelRun) }
@@ -163,9 +160,9 @@ internal fun RecordingsTab(
                             fontSize = 15.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 72.dp, bottom = 16.dp)
                         )
-                        if (query.isBlank() && history.isEmpty() && !earlier && !transcribed) AudioSearch { search ->
+                        if (query.isBlank() && history.isEmpty() && !transcribed && !RecordingFolder.canReadAll(context)) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                TactileTextButton(onClick = search) { Text(stringResource(R.string.heardnote_folder_existing)) }
+                                TactileTextButton(onClick = RecordingFolder::offerEarlier) { Text(stringResource(R.string.heardnote_folder_existing)) }
                             }
                         }
                     }

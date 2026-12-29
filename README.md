@@ -35,7 +35,7 @@ It keeps the audio of every recording, transcribes it with Parakeet, Whisper or 
 
 ## Install
 
-**Download `Heardnote-0.3.0.apk` from the [latest release](https://github.com/itsalexgranados/heardnote-app/releases/latest)**, or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates. It needs Android 8.0 or newer on a 64-bit ARM phone, plus room for a speech model (485 MB for Parakeet, the recommended one).
+**Download `Heardnote-0.3.1.apk` from the [latest release](https://github.com/itsalexgranados/heardnote-app/releases/latest)**, or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates. It needs Android 8.0 or newer on a 64-bit ARM phone, plus room for a speech model (485 MB for Parakeet, the recommended one).
 
 ### Verify your download
 
@@ -49,7 +49,7 @@ com.alexgranados.heardnote
 Or on a computer, with the Android SDK's build tools:
 
 ```sh
-apksigner verify --print-certs Heardnote-0.3.0.apk
+apksigner verify --print-certs Heardnote-0.3.1.apk
 ```
 
 The `SHA-256 digest` line must read `792df77987c527ff840390fdc8f4507508ad3d6fb33af89f00a79cdd3845f952`. If it doesn't, don't install that APK.
@@ -147,7 +147,7 @@ Times are our own test on a moto g54 5G with synthetic Spanish speech, 26 Decemb
 - **The transcript is in the wrong language.** *Problem:* the model is guessing the language. *Solution:* choose yours in Settings → Transcription options → Language you speak most.
 - **English words in a transcript in another language.** *Problem:* Parakeet can slip into English in long recordings. *Solution:* choose your language in the same place, or use Whisper Large v3 Turbo.
 - **Transcribing is slow.** *Problem:* the largest models are heavy for a phone. *Solution:* use Parakeet or a smaller Whisper model.
-- **Old recordings don't show up.** *Problem:* they are in another folder. *Solution:* use Settings → Find recordings on this phone.
+- **Old recordings don't show up.** *Problem:* they are in another folder, or Android hides them until you allow access. *Solution:* choose their folder in Settings → Recordings folder.
 
 ## FAQ
 

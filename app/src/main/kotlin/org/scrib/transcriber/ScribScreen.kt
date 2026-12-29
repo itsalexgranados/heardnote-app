@@ -399,7 +399,7 @@ internal fun ScribScreen(
             FirstSteps.welcomed(context)
         }
         WelcomeScreen(modelOnly = chooseModel, onDownload = { close(); onDownload(it) }, onClose = close)
-    }
+    } else if (externalFile == null) FolderAudioOffer()
 }
 
 @Composable
@@ -467,13 +467,6 @@ private fun SettingsTab(
                 SettingsSection(R.string.heardnote_section_recordings)
                 RecordingFolderPicker { folder, choose ->
                     SettingsRow(stringResource(R.string.heardnote_folder_title), folder, tag = "heardnote/settings/folder", onClick = choose)
-                }
-                RowDivider()
-                AudioSearch { search ->
-                    SettingsRow(
-                        stringResource(R.string.heardnote_find_entry), stringResource(R.string.heardnote_find_entry_sub),
-                        tag = "heardnote/settings/find", onClick = search
-                    )
                 }
                 RowDivider()
                 KeepTranscribedEntry()
