@@ -28,6 +28,9 @@ The files the app downloads are converted and quantized versions of the original
 [handy-computer](https://huggingface.co/handy-computer). The app asks for one exact version of each file and
 checks its hash.
 
+Copies of four of those files are kept in the `backup-models` release, in case the originals go away. Their
+licenses are in [backup-models/licenses](backup-models/licenses).
+
 Two more models are left out of the normal build:
 
 - [Fritter](https://huggingface.co/Fritter-ASR/Fritter), under CC BY-NC 4.0, which does not allow commercial use. It is

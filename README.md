@@ -4,8 +4,6 @@
 
 It keeps the audio of every recording, transcribes it with Parakeet, Whisper or another open model, and plays it back in step with the text.
 
-> **Status:** 0.2.0. Tested on a Google Pixel and on a moto g54 5G with Android 15. There is no APK to download yet, so for now you [build it yourself](#building). See [CHANGELOG.md](CHANGELOG.md).
-
 ## TL;DR
 
 - **What it is:** a voice recorder and offline transcription app for Android 8.0 or newer, on 64-bit ARM phones.
@@ -34,6 +32,27 @@ It keeps the audio of every recording, transcribes it with Parakeet, Whisper or 
     <td align="center">Speech models</td>
   </tr>
 </table>
+
+## Install
+
+**Download `Heardnote-0.3.0.apk` from the [latest release](https://github.com/itsalexgranados/heardnote-app/releases/latest)**, or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates. It needs Android 8.0 or newer on a 64-bit ARM phone, plus room for a speech model (485 MB for Parakeet, the recommended one).
+
+### Verify your download
+
+**Every official Heardnote APK is signed with the same key.** You can check it with [AppVerifier](https://github.com/soupslurpr/AppVerifier) by pasting this into it:
+
+```
+com.alexgranados.heardnote
+79:2D:F7:79:87:C5:27:FF:84:03:90:FD:C8:F4:50:75:08:AD:3D:6F:B3:3A:F8:9F:00:A7:9C:DD:38:45:F9:52
+```
+
+Or on a computer, with the Android SDK's build tools:
+
+```sh
+apksigner verify --print-certs Heardnote-0.3.0.apk
+```
+
+The `SHA-256 digest` line must read `792df77987c527ff840390fdc8f4507508ad3d6fb33af89f00a79cdd3845f952`. If it doesn't, don't install that APK.
 
 ## Features
 
@@ -202,7 +221,7 @@ Heardnote is a separate project. Please report its problems here, not to Scrib.
 
 **Heardnote is [GPL-3.0 or later](LICENSE), the same as Scrib.** Copyright 23rd and the Scrib contributors; changes for Heardnote, Alex Granados.
 
-Speech runs on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) and [ggml](https://github.com/ggml-org/ggml), both MIT. The speech models are not part of this repository or of the app. Each one is downloaded when you choose it, under its own license:
+Speech runs on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) and [ggml](https://github.com/ggml-org/ggml), both MIT. The speech models are not part of this repository or of the app. Each one is downloaded when you choose it, under its own license. Copies of four of them are kept as a [backup](backup-models/README.md):
 
 | Model | Made by | License |
 |---|---|---|

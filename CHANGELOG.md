@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Shows the licenses of the app, of its libraries and of the speech models in Settings.
 - Says how many transcriptions you have made, with a way to support the project.
