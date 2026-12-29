@@ -108,8 +108,8 @@
     <string name="heardnote_existing_title">What is already in your folder</string>
     <string name="heardnote_existing_message">Android hides the audio in %1$s that Heardnote didn\'t record. To list and play it, allow access to your music and audio.</string>
     <string name="heardnote_earlier_denied">Without that access Android hides those recordings. You can allow it in the phone\'s settings.</string>
-    <string name="heardnote_earlier_texts_title">Bring back their texts too?</string>
-    <string name="heardnote_earlier_texts_message">On the next screen, tap \"Use this folder\" and then \"Allow\".</string>
+    <string name="heardnote_earlier_title">Bring back your recordings?</string>
+    <string name="heardnote_earlier_message">%1$s has recordings and transcripts from before. Android asks for access in two steps:\n\n1. Tap \"Allow\" to show the audio.\n\n2. Tap \"Use this folder\" and then \"Allow\" to read the transcripts.</string>
     <string name="heardnote_folder_permission_title">Show the audio in this folder</string>
     <string name="heardnote_folder_permission_message">Android will ask for access to your music and audio. Heardnote uses it to list and play the recordings already in the folder.</string>
     <string name="heardnote_folder_denied">Without that access, recordings can\'t be kept in this folder. The previous one is still in use.</string>

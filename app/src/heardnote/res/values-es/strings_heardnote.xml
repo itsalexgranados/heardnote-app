@@ -108,8 +108,8 @@
     <string name="heardnote_existing_title">Lo que ya hay en tu carpeta</string>
     <string name="heardnote_existing_message">Android oculta los audios de %1$s que no ha grabado Heardnote. Para mostrarlos y reproducirlos, permite el acceso a tu música y tus audios.</string>
     <string name="heardnote_earlier_denied">Sin ese acceso, Android oculta esas grabaciones. Puedes permitirlo en los ajustes del móvil.</string>
-    <string name="heardnote_earlier_texts_title">¿Recuperar también sus textos?</string>
-    <string name="heardnote_earlier_texts_message">En la pantalla siguiente, toca «Usar esta carpeta» y luego «Permitir».</string>
+    <string name="heardnote_earlier_title">¿Recuperar tus grabaciones?</string>
+    <string name="heardnote_earlier_message">En %1$s hay grabaciones y transcripciones de antes. Android pide el acceso en dos pasos:\n\n1. Toca «Permitir» para mostrar los audios.\n\n2. Toca «Usar esta carpeta» y luego «Permitir» para leer las transcripciones.</string>
     <string name="heardnote_folder_permission_title">Mostrar los audios de esta carpeta</string>
     <string name="heardnote_folder_permission_message">Android te pedirá acceso a tu música y tus audios. Heardnote lo usa para mostrar y reproducir las grabaciones que ya hay en la carpeta.</string>
     <string name="heardnote_folder_denied">Sin ese acceso no se pueden guardar grabaciones en esa carpeta. Se sigue usando la anterior.</string>

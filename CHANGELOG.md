@@ -4,6 +4,8 @@
 
 - Uses one folder for recordings and lists the audio already in it, once you allow it.
   The search for audio all over the phone is gone.
+- Brings back the recordings and transcripts of an earlier installation in one go, with a
+  single explanation.
 - Fixes a folder counted as two when its name was written with other capitals, such as
   Voice notes, which left audio out of the list or could show it twice.
 
