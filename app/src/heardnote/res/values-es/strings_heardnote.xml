@@ -27,6 +27,7 @@
     <string name="heardnote_more">Más opciones</string>
     <string name="heardnote_new_recording">Grabación nueva</string>
     <string name="heardnote_paused">En pausa</string>
+    <string name="heardnote_playing">Reproduciendo</string>
     <string name="heardnote_resume">Continuar</string>
     <string name="heardnote_live_hint">El texto aparecerá aquí mientras hablas.</string>
     <string name="heardnote_later_hint">El audio se está guardando. Podrás transcribirlo después.</string>

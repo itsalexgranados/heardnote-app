@@ -9,6 +9,8 @@
   single explanation.
 - Fixes a folder counted as two when its name was written with other capitals, such as
   Voice notes, which left audio out of the list or could show it twice.
+- Keeps playing with the screen off or another app open, with controls on the lock screen,
+  and goes on by itself after a short interruption such as the sound of a message.
 
 ## 0.3.0
 

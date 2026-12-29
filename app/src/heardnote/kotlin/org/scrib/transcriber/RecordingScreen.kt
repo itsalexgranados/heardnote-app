@@ -1,5 +1,8 @@
 package org.scrib.transcriber
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,10 +59,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.delay
+
+private tailrec fun Context.isTurning(): Boolean = when (this) {
+    is Activity -> isChangingConfigurations
+    is ContextWrapper -> baseContext.isTurning()
+    else -> false
+}
 
 // The segment being spoken at a position: the last one that has already started.
 internal fun segmentAt(segments: List<TranscriptSegment>, positionMs: Long): Int =
@@ -104,20 +113,13 @@ internal fun RecordingScreen(
     }
     val cs = MaterialTheme.colorScheme
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val player = remember(audio) { RecordingPlayer(context, audio) }
+    val player = remember(audio) { RecordingPlayer.of(context, audio) }
     var scrubbing by remember(audio) { mutableStateOf<Int?>(null) }
     var menu by rememberSaveable(entry.id) { mutableStateOf(false) }
     var query by rememberSaveable(entry.id) { mutableStateOf<String?>(null) }
     var match by rememberSaveable(entry.id, query) { mutableIntStateOf(0) }
-    DisposableEffect(player, lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) player.pause()
-        }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            player.close()
-        }
+    DisposableEffect(player) {
+        onDispose { if (context.isTurning()) RecordingPlayer.keep(player) else player.close() }
     }
     // Once per visit, not again after a rotation.
     var started by rememberSaveable(entry.id) { mutableStateOf(!playOnOpen) }
@@ -125,10 +127,13 @@ internal fun RecordingScreen(
         if (!started) player.playFrom(0)
         started = true
     }
-    LaunchedEffect(player, player.playing) {
-        while (player.playing) {
-            player.tick()
-            delay(40)
+    LaunchedEffect(player, player.playing, lifecycle) {
+        // With the screen off there is nothing to move.
+        if (player.playing) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (player.playing) {
+                player.tick()
+                delay(40)
+            }
         }
     }
     val lines = remember(entry) {
