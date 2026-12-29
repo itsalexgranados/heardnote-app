@@ -79,8 +79,28 @@ android {
         jvmTarget = '17'
     }
 
+    // The key stays out of the repository: this reads a keystore.properties that git ignores.
+    // Without that file release builds come out unsigned.
+    def keystoreFile = rootProject.file('keystore.properties')
+    if (keystoreFile.exists()) {
+        def key = new Properties()
+        keystoreFile.withInputStream { key.load(it) }
+        signingConfigs {
+            release {
+                storeFile file(key.getProperty('storeFile'))
+                storePassword key.getProperty('storePassword')
+                keyAlias key.getProperty('keyAlias')
+                keyPassword key.getProperty('keyPassword')
+                enableV1Signing false
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig keystoreFile.exists() ? signingConfigs.release : null
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
