@@ -8,6 +8,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+
+// Audio moved to the folder later on is hidden too, and the app can't tell that it is there.
+@Composable
+internal fun FolderAudioEntry() {
+    val readable by RecordingFolder.readable.collectAsState()
+    SettingsRow(
+        stringResource(R.string.heardnote_other_audio),
+        stringResource(if (readable) R.string.heardnote_other_audio_shown else R.string.heardnote_other_audio_hidden),
+        tag = "heardnote/settings/other", onClick = if (readable) null else RecordingFolder::offerEarlier
+    )
+}
 
 // Android hides what this installation didn't save in the folder, so when the folder was already there
 // the app offers to bring it back, once. Audio takes a permission; the texts next to it are not audio,

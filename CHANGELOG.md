@@ -3,7 +3,8 @@
 ## 0.3.1
 
 - Uses one folder for recordings and lists the audio already in it, once you allow it.
-  The search for audio all over the phone is gone.
+  The search for audio all over the phone is gone. Settings says whether that access is
+  granted, for audio you move there later.
 - Brings back the recordings and transcripts of an earlier installation in one go, with a
   single explanation.
 - Fixes a folder counted as two when its name was written with other capitals, such as

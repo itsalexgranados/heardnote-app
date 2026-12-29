@@ -147,7 +147,7 @@ Times are our own test on a moto g54 5G with synthetic Spanish speech, 26 Decemb
 - **The transcript is in the wrong language.** *Problem:* the model is guessing the language. *Solution:* choose yours in Settings → Transcription options → Language you speak most.
 - **English words in a transcript in another language.** *Problem:* Parakeet can slip into English in long recordings. *Solution:* choose your language in the same place, or use Whisper Large v3 Turbo.
 - **Transcribing is slow.** *Problem:* the largest models are heavy for a phone. *Solution:* use Parakeet or a smaller Whisper model.
-- **Old recordings don't show up.** *Problem:* they are in another folder, or Android hides them until you allow access. *Solution:* choose their folder in Settings → Recordings folder.
+- **Old recordings don't show up.** *Problem:* they are in another folder, or Android hides them until you allow access. *Solution:* choose their folder in Settings → Recordings folder, or allow access in Settings → Show other audio in this folder.
 
 ## FAQ
 

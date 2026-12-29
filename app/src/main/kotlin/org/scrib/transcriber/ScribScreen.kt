@@ -467,6 +467,10 @@ private fun SettingsTab(
                 SettingsSection(R.string.heardnote_section_recordings)
                 RecordingFolderPicker { folder, choose ->
                     SettingsRow(stringResource(R.string.heardnote_folder_title), folder, tag = "heardnote/settings/folder", onClick = choose)
+                    if (RecordingFolder.current(LocalContext.current) != null) {
+                        RowDivider()
+                        FolderAudioEntry()
+                    }
                 }
                 RowDivider()
                 KeepTranscribedEntry()
@@ -632,16 +636,17 @@ internal fun SettingsRow(
     subtitle: String? = null,
     value: String? = null,
     tag: String? = null,
-    onClick: () -> Unit
+    // Without it the row only says something.
+    onClick: (() -> Unit)?
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .clickableRow(RectangleShape, onClick).heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 12.dp),
+            .then(if (onClick != null) Modifier.clickableRow(RectangleShape, onClick) else Modifier).heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, subtitle, cs.onSurface, Modifier.weight(1f))
-        Text(value ?: "›", fontSize = if (value == null) 22.sp else 15.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp))
+        if (value != null || onClick != null) Text(value ?: "›", fontSize = if (value == null) 22.sp else 15.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp))
     }
 }
 

@@ -103,6 +103,9 @@
     <string name="heardnote_mic_title">Let Heardnote record</string>
     <string name="heardnote_mic_message">Android will ask for the microphone, which is only used while you record.</string>
     <string name="heardnote_folder_title">Recordings folder</string>
+    <string name="heardnote_other_audio">Show other audio in this folder</string>
+    <string name="heardnote_other_audio_hidden">Audio that Heardnote didn\'t record is hidden until you allow access</string>
+    <string name="heardnote_other_audio_shown">Access granted</string>
     <string name="heardnote_folder_private">Inside the app</string>
     <string name="heardnote_folder_existing">Show the audio already in my folder</string>
     <string name="heardnote_existing_title">What is already in your folder</string>

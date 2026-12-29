@@ -32,6 +32,7 @@ internal object RecordingFolder {
     private const val PREFS = "recording_folder"
     private const val PATH = "path"
     private const val EARLIER = "earlier"
+    private const val EARLIER_NOTES = "earlierNotes"
     private const val DOCUMENTS = "com.android.externalstorage.documents"
     private const val FOUND = "folder-"
     private const val DEFAULT_NAME = "Voice Notes"
@@ -89,13 +90,18 @@ internal object RecordingFolder {
     // Whether the folder was there before this installation, with audio Android may not show yet.
     val earlier = MutableStateFlow(false)
 
+    // Whether all the audio in the folder can be seen, as of the last look at it.
+    val readable = MutableStateFlow(false)
+
     // Has to run before anything is saved, since that creates the folder.
     fun lookForEarlier(context: Context) {
         val prefs = prefs(context)
         if (!prefs.contains(EARLIER)) {
-            val there = current(context)?.isDirectory == true
-            prefs.edit().putBoolean(EARLIER, there).apply()
+            val folder = current(context)
+            prefs.edit().putBoolean(EARLIER, folder?.isDirectory == true)
+                .putBoolean(EARLIER_NOTES, folder != null && File(folder, NOTES).isDirectory).apply()
         }
+        readable.value = canReadAll(context)
         earlier.value = prefs.getBoolean(EARLIER, false) && !canReadAll(context)
     }
 
@@ -108,9 +114,9 @@ internal object RecordingFolder {
         earlier.value = false
     }
 
-    // Texts next to the audio that this installation has no way to read yet.
+    // Texts of an earlier installation that this one has no way to read yet.
     fun hasNotes(context: Context): Boolean =
-        current(context)?.let { File(it, NOTES).isDirectory && document(context, it) == null } == true
+        prefs(context).getBoolean(EARLIER_NOTES, true) && current(context)?.let { File(it, NOTES).isDirectory && document(context, it) == null } == true
 
     // Whether files that were transcribed leave a light copy of their audio, or only their text.
     fun keepsTranscribed(context: Context): Boolean = prefs(context).getBoolean(KEEP_TRANSCRIBED, true)

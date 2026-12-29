@@ -103,6 +103,9 @@
     <string name="heardnote_mic_title">Permite que Heardnote grabe</string>
     <string name="heardnote_mic_message">Android te pedirá el micrófono, que solo se usa mientras grabas.</string>
     <string name="heardnote_folder_title">Carpeta de grabaciones</string>
+    <string name="heardnote_other_audio">Mostrar otros audios de esta carpeta</string>
+    <string name="heardnote_other_audio_hidden">Los audios que no ha grabado Heardnote están ocultos hasta que permitas el acceso</string>
+    <string name="heardnote_other_audio_shown">Acceso permitido</string>
     <string name="heardnote_folder_private">Dentro de la app</string>
     <string name="heardnote_folder_existing">Mostrar los audios que ya hay en mi carpeta</string>
     <string name="heardnote_existing_title">Lo que ya hay en tu carpeta</string>
