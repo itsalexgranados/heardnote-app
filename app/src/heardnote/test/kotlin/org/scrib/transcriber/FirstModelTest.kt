@@ -10,9 +10,17 @@ class FirstModelTest {
 
     @Test
     fun parakeetIsOfferedWhenThePhoneAndTheLanguageAllowIt() {
-        listOf("es", "en", "sv", "").forEach { assertEquals(FirstModel.PARAKEET, FirstModel.recommend(it, roomy = true)) }
-        listOf("es", "en", "sv", "").forEach { assertFalse(FirstModel.PARAKEET in FirstModel.choices(it, roomy = false)) }
-        listOf("ja", "ca").forEach { assertFalse(FirstModel.PARAKEET in FirstModel.choices(it, roomy = true)) }
+        listOf("es", "en", "sv", "").forEach { assertEquals(FirstModel.PARAKEET_ULTRA, FirstModel.recommend(it, roomy = true)) }
+        listOf("es", "en", "sv", "").forEach { assertFalse(FirstModel.PARAKEET_ULTRA in FirstModel.choices(it, roomy = false)) }
+        listOf("ja", "ca").forEach { assertFalse(FirstModel.PARAKEET_ULTRA in FirstModel.choices(it, roomy = true)) }
+    }
+
+    @Test
+    fun theEarlierParakeetIsStillAChoice() {
+        for (language in listOf("es", "en", "sv", "", "ja", "ca")) for (roomy in listOf(true, false)) {
+            val choices = FirstModel.choices(language, roomy)
+            assertEquals(FirstModel.PARAKEET in choices, FirstModel.PARAKEET_ULTRA in choices)
+        }
     }
 
     @Test
@@ -33,6 +41,7 @@ class FirstModelTest {
     @Test
     fun multilingualModelsAreToldTheLanguage() {
         assertTrue(FirstModel.usesLanguage(FirstModel.PARAKEET))
+        assertTrue(FirstModel.usesLanguage(FirstModel.PARAKEET_ULTRA))
         assertFalse(FirstModel.usesLanguage("ggml-base.en-q8_0.bin"))
         assertTrue(FirstModel.usesLanguage("ggml-small-q8_0.bin"))
     }

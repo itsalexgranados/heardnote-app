@@ -94,7 +94,8 @@
     <string name="heardnote_metered_wait">Esperar</string>
     <string name="heardnote_offline_title">Sin conexión</string>
     <string name="heardnote_offline_message">Conéctate a internet para descargar el modelo. Mientras tanto puedes grabar.</string>
-    <string name="heardnote_why_parakeet">Rápido y preciso. Entiende 25 idiomas europeos sin decirle cuál.</string>
+    <string name="heardnote_why_parakeet_ultra">Rápido y preciso. Entiende 25 idiomas europeos sin decirle cuál.</string>
+    <string name="heardnote_why_parakeet">El Parakeet anterior, con los mismos 25 idiomas. Comete algunos errores más.</string>
     <string name="heardnote_why_parakeet_english">Pequeño y rápido. Solo inglés.</string>
     <string name="heardnote_why_turbo">El Whisper más capaz y el más lento de esta lista.</string>
     <string name="heardnote_why_small">Más preciso que Base, pero más lento.</string>

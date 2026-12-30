@@ -9,7 +9,7 @@ It keeps the audio of every recording, transcribes it with Parakeet, Whisper or 
 - **What it is:** a voice recorder and offline transcription app for Android 8.0 or newer, on 64-bit ARM phones.
 - **Privacy first:** speech is transcribed on the phone. The app only goes online to download a speech model, and works offline from then on.
 - **Without Google services:** nothing in it depends on Google Play Services or Firebase, and you don't sign in anywhere.
-- **Transcription languages:** 25 European languages with the recommended model, Parakeet, and around 100 with Whisper. See [the full list](#transcription-languages).
+- **Transcription languages:** 25 European languages with the recommended model, Parakeet Ultra, and around 100 with Whisper. See [the full list](#transcription-languages).
 - **App languages:** English and Spanish.
 - **Your files stay yours:** recordings are M4A files in `Documents/Voice Notes`, about 30 MB per hour, and they stay there if you uninstall the app.
 - **License:** GPL-3.0 or later, based on [Scrib](https://github.com/23rd/Scrib).
@@ -35,7 +35,7 @@ It keeps the audio of every recording, transcribes it with Parakeet, Whisper or 
 
 ## Install
 
-**Download `Heardnote-0.3.1.apk` from the [latest release](https://github.com/itsalexgranados/heardnote-app/releases/latest)**, or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates. It needs Android 8.0 or newer on a 64-bit ARM phone, plus room for a speech model (485 MB for Parakeet, the recommended one).
+**Download `Heardnote-0.4.0.apk` from the [latest release](https://github.com/itsalexgranados/heardnote-app/releases/latest)**, or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) to get updates. It needs Android 8.0 or newer on a 64-bit ARM phone, plus room for a speech model (486 MB for Parakeet Ultra, the recommended one).
 
 ### Verify your download
 
@@ -49,7 +49,7 @@ com.alexgranados.heardnote
 Or on a computer, with the Android SDK's build tools:
 
 ```sh
-apksigner verify --print-certs Heardnote-0.3.1.apk
+apksigner verify --print-certs Heardnote-0.4.0.apk
 ```
 
 The `SHA-256 digest` line must read `792df77987c527ff840390fdc8f4507508ad3d6fb33af89f00a79cdd3845f952`. If it doesn't, don't install that APK.
@@ -85,7 +85,8 @@ The `SHA-256 digest` line must read `792df77987c527ff840390fdc8f4507508ad3d6fb33
 
 | Model | Languages | Download |
 |---|---|---|
-| **Parakeet Multilingual** (recommended) | **25 European languages** | 485 MB |
+| **Parakeet Ultra** (recommended) | **25 European languages** | 486 MB |
+| Parakeet Multilingual | The same 25 European languages | 485 MB |
 | Whisper Large v3 Turbo | Around 100 | 874 MB |
 | Whisper Medium | Around 100 | 823 MB |
 | Whisper Small | Around 100 | 264 MB |
@@ -99,7 +100,7 @@ The `SHA-256 digest` line must read `792df77987c527ff840390fdc8f4507508ad3d6fb33
 | Whisper Small, Base and Tiny (English) | English | 44 to 264 MB |
 | Moonshine Tiny and Tiny Live | English | 35 and 50 MB |
 
-**Parakeet Multilingual:** Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian.
+**Parakeet Ultra and Parakeet Multilingual:** Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian.
 
 **Nemotron Streaming:** Arabic, Bulgarian, Chinese, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Hindi, Hungarian, Italian, Japanese, Korean, Norwegian, Polish, Portuguese, Romanian, Russian, Slovak, Spanish, Swedish, Turkish, Ukrainian and Vietnamese.
 
@@ -114,17 +115,17 @@ Accuracy varies a lot between them. The larger the model, the better it does wit
 
 ### Which model should I choose?
 
-**Parakeet Multilingual for European languages, and Whisper for everything else.** Parakeet needs a phone with about 6 GB of memory. With less, the app suggests a smaller Whisper model.
+**Parakeet Ultra for European languages, and Whisper for everything else.** Parakeet needs a phone with about 6 GB of memory. With less, the app suggests a smaller Whisper model.
 
-| | Parakeet Multilingual | Whisper Large v3 Turbo |
+| | Parakeet Ultra | Whisper Large v3 Turbo |
 |---|---|---|
 | Time for 32 seconds of audio | **15 s** | 104 s |
-| Word errors in English | 4.8% | **4.4%** |
-| Word errors in Spanish | 3.7% | **3.1%** |
+| Word errors in English | **4.3%** | 4.4% |
+| Word errors in Spanish | 3.1% | 3.1% |
 | Languages | 25 | **Around 100** |
-| Download | **485 MB** | 874 MB |
+| Download | **486 MB** | 874 MB |
 
-Times are our own test on a moto g54 5G with synthetic Spanish speech, 26 December 2026. Word errors are for the FLEURS test set with 8-bit models, as published by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/tree/main/docs/models).
+Times are our own test on a moto g54 5G with synthetic Spanish speech, 26 December 2026. The Parakeet time is from Parakeet Multilingual, which ran at the same speed as Parakeet Ultra on that phone. Word errors are for the FLEURS test set with 8-bit models, as published by [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/tree/main/docs/models).
 
 ## Heardnote vs Google Recorder
 
@@ -227,6 +228,7 @@ Speech runs on [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp
 |---|---|---|
 | Whisper | OpenAI | MIT |
 | Parakeet TDT 0.6B v3 and TDT CTC 110M | NVIDIA | CC BY 4.0 |
+| Parakeet Ultra | Moondream from NVIDIA Parakeet | CC BY 4.0 |
 | Canary 180M Flash | NVIDIA | CC BY 4.0 |
 | Nemotron 3.5 ASR Streaming 0.6B | NVIDIA | OpenMDW 1.1 |
 | SenseVoice Small | FunAudioLLM | FunASR Model License |

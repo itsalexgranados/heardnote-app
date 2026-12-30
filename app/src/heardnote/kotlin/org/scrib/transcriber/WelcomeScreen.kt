@@ -266,7 +266,7 @@ private fun ModelLine(fileName: String, recommended: Boolean, brief: Boolean, en
                 }
             }
             val size = model.megabytes
-            val short = brief && fileName == FirstModel.PARAKEET
+            val short = brief && fileName == FirstModel.PARAKEET_ULTRA
             if (!short) Text(
                 stringResource(FirstModel.reason(fileName)), fontSize = 14.sp, lineHeight = 20.sp,
                 color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)

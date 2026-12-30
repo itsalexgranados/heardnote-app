@@ -137,6 +137,10 @@ object ModelCatalog {
             "d8d8c32cb2017c57e5307767343e97870f8a7f53", "b68557be1e3c40207fd7c4bd9d63f1d3316b963f15325bfb0cc16a8bb0ffd181"
         ),
         gguf(
+            "parakeet-ultra-gguf", "Parakeet Ultra", "parakeet-ultra-Q4_K_M.gguf", 486_280_096, true, 4,
+            "a1539be1b849ea7463b88343e5277b373d0c4ea9", "c69b7a5f9071a7afd8a1818ef7ae542c386c4b01ed0cac380c19a99947646bf9"
+        ),
+        gguf(
             "nemotron-3.5-asr-streaming-0.6b-gguf", "Nemotron Streaming", "nemotron-3.5-asr-streaming-0.6b-Q4_K_M.gguf", 495_831_520, true, 5,
             "53ce288f69326b415aeef030cfcb02a08a8096dd", "41c99fa5fb6f3d35f68e79adc3e755eca2232a8d921178bd647b71194792b8fd"
         )
@@ -162,7 +166,7 @@ object ModelCatalog {
         return when {
             name.startsWith("gigaam") -> listOf("ru")
             isEnglishOnly(fileName) -> listOf("en")
-            name.startsWith("parakeet-tdt-0.6b-v3") -> PARAKEET_LANGUAGES
+            name.startsWith("parakeet-tdt-0.6b-v3") || name.startsWith("parakeet-ultra") -> PARAKEET_LANGUAGES
             name.startsWith("canary-180m-flash") -> listOf("en", "de", "es", "fr")
             name.startsWith("sensevoice") -> listOf("zh", "yue", "en", "ja", "ko")
             name.startsWith("nemotron-3.5") -> NEMOTRON_LANGUAGES

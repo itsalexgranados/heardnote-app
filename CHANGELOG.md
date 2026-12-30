@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Recommends a new speech model, Parakeet Ultra. It has the same 25 languages, size and speed
+  as Parakeet Multilingual and made fewer mistakes in our tests in Spanish and English.
+  Parakeet Multilingual is still in the list, and nothing changes if you already use it.
+
 ## 0.3.1
 
 - Uses one folder for recordings and lists the audio already in it, once you allow it.

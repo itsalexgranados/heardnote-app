@@ -39,6 +39,7 @@ internal object Licenses {
     val MODELS = listOf(
         Model("Whisper", "OpenAI, MIT", "https://huggingface.co/openai/whisper-large-v3-turbo"),
         Model("Parakeet TDT 0.6B v3", "NVIDIA, CC BY 4.0", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"),
+        Model("Parakeet Ultra", "Moondream from NVIDIA Parakeet, CC BY 4.0", "https://huggingface.co/moondream/parakeet-ultra"),
         Model("Parakeet TDT CTC 110M", "NVIDIA, CC BY 4.0", "https://huggingface.co/nvidia/parakeet-tdt_ctc-110m"),
         Model("Canary 180M Flash", "NVIDIA, CC BY 4.0", "https://huggingface.co/nvidia/canary-180m-flash"),
         Model(

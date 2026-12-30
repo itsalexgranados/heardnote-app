@@ -6,6 +6,7 @@ import android.content.Context
 // Which model a new user is offered. Parakeet needs over a gigabyte while it runs, so phones with
 // little memory keep Scrib's own suggestion.
 internal object FirstModel {
+    const val PARAKEET_ULTRA = "parakeet-ultra-Q4_K_M.gguf"
     const val PARAKEET = "parakeet-tdt-0.6b-v3-Q4_K_M.gguf"
 
     private const val PARAKEET_ENGLISH = "parakeet-tdt_ctc-110m-Q4_K_M.gguf"
@@ -26,7 +27,7 @@ internal object FirstModel {
 
     // An empty language is several of them, or one that is not known yet.
     fun recommend(language: String, roomy: Boolean): String = when {
-        roomy && (language.isEmpty() || language in ModelCatalog.PARAKEET_LANGUAGES) -> PARAKEET
+        roomy && (language.isEmpty() || language in ModelCatalog.PARAKEET_LANGUAGES) -> PARAKEET_ULTRA
         language.isEmpty() -> BASE
         else -> LanguageCatalog.LANGUAGES.firstOrNull { it.code == language }?.recommendedFileName ?: SMALL
     }
@@ -36,15 +37,16 @@ internal object FirstModel {
         val english = language == "en"
         val parakeet = language.isEmpty() || language in ModelCatalog.PARAKEET_LANGUAGES
         return (listOf(recommend(language, roomy)) + listOfNotNull(
-            PARAKEET.takeIf { roomy && parakeet }, TURBO.takeIf { roomy }, SMALL,
+            PARAKEET_ULTRA.takeIf { roomy && parakeet }, PARAKEET.takeIf { roomy && parakeet }, TURBO.takeIf { roomy }, SMALL,
             PARAKEET_ENGLISH.takeIf { english }, BASE_ENGLISH.takeIf { english }, BASE.takeIf { !english }, TINY
         )).distinct()
     }
 
     fun usesLanguage(fileName: String): Boolean =
-        fileName == PARAKEET || (fileName.startsWith("ggml-") && !ModelCatalog.isEnglishOnly(fileName))
+        fileName == PARAKEET || fileName == PARAKEET_ULTRA || (fileName.startsWith("ggml-") && !ModelCatalog.isEnglishOnly(fileName))
 
     fun reason(fileName: String): Int = when (fileName) {
+        PARAKEET_ULTRA -> R.string.heardnote_why_parakeet_ultra
         PARAKEET -> R.string.heardnote_why_parakeet
         PARAKEET_ENGLISH -> R.string.heardnote_why_parakeet_english
         TURBO -> R.string.heardnote_why_turbo

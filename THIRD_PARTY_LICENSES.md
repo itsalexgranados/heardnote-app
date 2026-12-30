@@ -13,6 +13,7 @@ when you choose it, and its own license applies to it.
 |---|---|---|
 | [Whisper](https://huggingface.co/openai/whisper-large-v3-turbo) | OpenAI | [MIT](https://github.com/openai/whisper/blob/main/LICENSE) |
 | [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | NVIDIA | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) | Moondream from NVIDIA Parakeet | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Parakeet TDT CTC 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) | NVIDIA | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Canary 180M Flash](https://huggingface.co/nvidia/canary-180m-flash) | NVIDIA | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Nemotron 3.5 ASR Streaming 0.6B](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) | NVIDIA | [OpenMDW 1.1](https://openmdw.ai/license/1-1/) |
